@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1d4f8c">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>現場写真レポート</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<style>
+/* Layout: one-column phone app; sticky top bar, scrolling cards, sticky bottom action bar */
+:root {
+  --bg: #eef2f6; --surface: #ffffff; --surface2: #f6f8fb; --ink: #16263b; --muted: #5a6a7f;
+  --line: #d3dbe5; --accent: #1d4f8c; --accent-ink: #ffffff; --hi: #e89a12; --danger: #b8382c;
+  --font: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1520; --surface: #172230; --surface2: #1d2a3a; --ink: #e5ecf4; --muted: #94a4b9;
+  --line: #2a394b; --accent: #6ca4e6; --accent-ink: #0b1420; --hi: #f2b244; --danger: #ef7466; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1520; --surface: #172230; --surface2: #1d2a3a; --ink: #e5ecf4; --muted: #94a4b9;
+  --line: #2a394b; --accent: #6ca4e6; --accent-ink: #0b1420; --hi: #f2b244; --danger: #ef7466; color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.55; -webkit-text-size-adjust: 100%; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+button, input, textarea, select { font: inherit; color: inherit; }
+.wrap { max-width: 640px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
+.topbar .wrap { display: flex; align-items: center; gap: 8px; min-height: 54px; }
+.topbar h1 { font-size: 17px; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .02em; }
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand-mark { width: 26px; height: 26px; border-radius: 6px; background: var(--accent); position: relative; flex: none; }
+.brand-mark::after { content: ""; position: absolute; inset: 6px 5px; border: 2px solid var(--accent-ink); border-radius: 2px; }
+main { padding-block: 16px 120px; display: flex; flex-direction: column; gap: 14px; }
+.btn { text-decoration: none; appearance: none; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 9px 14px; min-height: 42px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; font-size: 14px; }
+.btn:focus-visible, .seg button:focus-visible, .frame:focus-visible { outline: 3px solid var(--hi); outline-offset: 2px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--accent); }
+.btn.small { min-height: 34px; padding: 5px 10px; font-size: 13px; }
+.btn.danger { color: var(--danger); }
+.btn.danger.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
+.btn[disabled] { opacity: .5; cursor: default; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sec-title { font-size: 12px; color: var(--muted); letter-spacing: .08em; font-weight: 700; margin: 6px 2px -4px; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 700; min-width: 0; }
+label.f input, label.f textarea, label.f select, .card textarea, .card input[type=text], .card input[type=date] { width: 100%; border: 1px solid var(--line); background: var(--surface2); border-radius: 7px; padding: 9px 10px; font-size: 16px; font-weight: 400; color: var(--ink); min-width: 0; }
+textarea { resize: vertical; min-height: 64px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid2 > * { min-width: 0; }
+@media (max-width: 380px) { .grid2 { grid-template-columns: 1fr; } }
+.seg { display: flex; background: var(--surface2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 3px; }
+.seg button { flex: 1; border: 0; background: transparent; border-radius: 7px; padding: 8px 6px; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--muted); min-height: 38px; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.hint { font-size: 12px; color: var(--muted); margin: 0; }
+.empty { text-align: center; color: var(--muted); padding: 28px 12px; border: 1.5px dashed var(--line); border-radius: var(--r); }
+/* list */
+.rep { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: start; }
+.rep canvas { width: 96px; aspect-ratio: 4/3; border-radius: 6px; background: var(--surface2); display: block; }
+.rep h3 { margin: 0; font-size: 15px; word-break: break-all; }
+.meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.chip.sample { border-color: var(--hi); color: var(--hi); }
+.chip.pair { color: var(--accent); border-color: var(--accent); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+/* photo items */
+.frame { position: relative; width: 100%; max-width: 100%; aspect-ratio: 4/3; border-radius: 6px; overflow: hidden; background: var(--surface2); border: 1px solid var(--line); cursor: pointer; padding: 0; display: block; }
+.frame canvas { width: 100%; height: 100%; display: block; }
+.frame .tag { position: absolute; left: 6px; top: 6px; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 4px; background: rgba(22,38,59,.82); color: #fff; }
+.frame .tag.after { background: var(--accent); color: var(--accent-ink); }
+.frame .add { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; font-weight: 700; gap: 2px; }
+.frame .add b { font-size: 26px; line-height: 1; color: var(--accent); }
+.item-free { display: grid; grid-template-columns: minmax(0, 46%) minmax(0, 1fr); gap: 12px; }
+.item-free .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.no { font-weight: 700; font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.pair-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.item-head { display: flex; align-items: center; gap: 8px; }
+.item-head input { flex: 1; }
+.item-tools { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+/* bottom bar */
+.bottombar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.bottombar .wrap { display: flex; gap: 8px; padding-block: 10px; align-items: center; }
+.bottombar .btn { flex: 1; min-height: 48px; font-size: 15px; }
+/* preview */
+.pages { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.pages canvas { width: 100%; max-width: 100%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.18); border-radius: 2px; display: block; }
+.pageno { font-size: 12px; color: var(--muted); margin-top: -8px; font-variant-numeric: tabular-nums; }
+/* sheet */
+.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(8,14,22,.55); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--surface); width: 100%; max-width: 640px; border-radius: 16px 16px 0 0; padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 12px; max-height: 92vh; overflow-y: auto; }
+.sheet h2 { font-size: 16px; margin: 0; }
+.crop { width: 100%; max-width: 100%; aspect-ratio: 4/3; touch-action: none; border-radius: 6px; background: #fff; display: block; cursor: grab; border: 1px solid var(--line); }
+.zoomrow { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.zoomrow input { flex: 1; accent-color: var(--accent); }
+.toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 30; max-width: calc(100% - 32px); }
+.banner { background: var(--surface2); border: 1px solid var(--hi); color: var(--ink); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.busy { position: fixed; inset: 0; z-index: 25; background: rgba(8,14,22,.45); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: .6; } } }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+<input type="file" id="file" accept="image/*" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+"use strict";
+/* ====================== storage (IndexedDB, falls back to memory) ====================== */
+const mem = { reports: new Map(), photos: new Map() };
+let idb = null, storageOK = true;
+function openDB() {
+  return new Promise(res => {
+    try {
+      const rq = indexedDB.open("genba-photo-report", 1);
+      rq.onupgradeneeded = () => { const d = rq.result; d.createObjectStore("reports", { keyPath: "id" }); d.createObjectStore("photos", { keyPath: "id" }); };
+      rq.onsuccess = () => { idb = rq.result; res(); };
+      rq.onerror = () => { storageOK = false; res(); };
+      setTimeout(() => { if (!idb) { storageOK = false; res(); } }, 3000);
+    } catch (e) { storageOK = false; res(); }
+  });
+}
+function tx(store, mode, fn) {
+  if (!idb) return Promise.resolve(fn(null));
+  return new Promise((res, rej) => {
+    try {
+      const t = idb.transaction(store, mode); const s = t.objectStore(store); let out;
+      const r = fn(s); if (r && "onsuccess" in r) r.onsuccess = () => { out = r.result; };
+      t.oncomplete = () => res(out); t.onerror = () => rej(t.error);
+    } catch (e) { rej(e); }
+  });
+}
+const db = {
+  async all() { if (!idb) return [...mem.reports.values()]; try { return await tx("reports", "readonly", s => s.getAll()) || []; } catch { return [...mem.reports.values()]; } },
+  async put(r) { mem.reports.set(r.id, r); if (idb) try { await tx("reports", "readwrite", s => s.put(JSON.parse(JSON.stringify(r)))); } catch (e) { warnStorage(); } },
+  async del(id) { mem.reports.delete(id); if (idb) try { await tx("reports", "readwrite", s => s.delete(id)); } catch {} },
+  async putPhoto(id, blob) { mem.photos.set(id, blob); if (idb) try { await tx("photos", "readwrite", s => s.put({ id, blob })); } catch (e) { warnStorage(); } },
+  async getPhoto(id) { if (mem.photos.has(id)) return mem.photos.get(id); if (!idb) return null; try { const o = await tx("photos", "readonly", s => s.get(id)); if (o) mem.photos.set(id, o.blob); return o ? o.blob : null; } catch { return null; } },
+  async delPhoto(id) { mem.photos.delete(id); photoCache.delete(id); if (idb) try { await tx("photos", "readwrite", s => s.delete(id)); } catch {} },
+};
+function warnStorage() { if (storageOK) { storageOK = false; toast("この端末では保存できませんでした。画面を閉じると内容が消えます。"); } }
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+/* ====================== photos ====================== */
+const photoCache = new Map(); // pid -> {img, w, h}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function blobToImage(blob) {
+  return new Promise((res, rej) => { const u = URL.createObjectURL(blob); const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = u; });
+}
+async function loadPhoto(pid) {
+  if (!pid) return null;
+  if (photoCache.has(pid)) return photoCache.get(pid);
+  const b = await db.getPhoto(pid); if (!b) return null;
+  try { const img = await blobToImage(b); const o = { img, w: img.naturalWidth, h: img.naturalHeight }; photoCache.set(pid, o); return o; } catch { return null; }
+}
+function canvasToBlob(c, q = .86) { return new Promise(res => c.toBlob(b => res(b), "image/jpeg", q)); }
+async function importFile(file) {
+  const img = await blobToImage(file);
+  const max = 2000, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  const blob = await canvasToBlob(c);
+  const pid = uid(); await db.putPhoto(pid, blob);
+  photoCache.set(pid, { img: await blobToImage(blob), w: c.width, h: c.height });
+  return { ref: { pid, fit: "cover", zoom: 1, fx: .5, fy: .5 }, date: file.lastModified ? ymd(new Date(file.lastModified)) : ymd(new Date()) };
+}
+async function rotatePhoto(ref) {
+  const p = await loadPhoto(ref.pid); if (!p) return;
+  const c = document.createElement("canvas"); c.width = p.h; c.height = p.w;
+  const x = c.getContext("2d"); x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(p.img, 0, 0);
+  const blob = await canvasToBlob(c, .9); await db.putPhoto(ref.pid, blob);
+  photoCache.set(ref.pid, { img: await blobToImage(blob), w: c.width, h: c.height });
+  ref.fx = .5; ref.fy = .5;
+}
+/* Draw a photo into a frame: "cover" crops to fill the frame uniformly, "contain" shows the whole photo */
+function drawPhoto(ctx, ref, x, y, w, h) {
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const p = ref && photoCache.get(ref.pid);
+  if (!p) { ctx.fillStyle = "#eef1f5"; ctx.fillRect(x, y, w, h); ctx.restore(); return; }
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y, w, h);
+  const A = w / h;
+  if (ref.fit === "contain") {
+    const s = Math.min(w / p.w, h / p.h), dw = p.w * s, dh = p.h * s;
+    ctx.drawImage(p.img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  } else {
+    const c = cropRect(p, ref, A);
+    ctx.drawImage(p.img, c.sx, c.sy, c.sw, c.sh, x, y, w, h);
+  }
+  ctx.restore();
+}
+function cropRect(p, ref, A) {
+  let sw = Math.min(p.w, p.h * A) / (ref.zoom || 1), sh = sw / A;
+  return { sw, sh, sx: (p.w - sw) * clamp(ref.fx, 0, 1), sy: (p.h - sh) * clamp(ref.fy, 0, 1) };
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, isFinite(v) ? v : .5));
+function paintThumb(cv, ref) {
+  const d = Math.min(2, window.devicePixelRatio || 1), W = Math.round((cv.clientWidth || 240) * d) || 480;
+  cv.width = W; cv.height = Math.round(W * 3 / 4);
+  const ctx = cv.getContext("2d"); drawPhoto(ctx, ref, 0, 0, cv.width, cv.height);
+}
+function thumb(ref) {
+  const cv = document.createElement("canvas");
+  requestAnimationFrame(() => paintThumb(cv, ref));
+  if (ref && !photoCache.has(ref.pid)) loadPhoto(ref.pid).then(() => paintThumb(cv, ref));
+  return cv;
+}
+
+/* ====================== helpers ====================== */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v; else if (k === "text") el.textContent = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v; else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(c));
+  return el;
+}
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const jpDate = s => { if (!s) return ""; const [y, m, d] = s.split("-"); return `${y}年${+m}月${+d}日`; };
+const slashDate = s => s ? s.replace(/-/g, "/") : "";
+let toastT;
+function toast(msg) { document.querySelectorAll(".toast").forEach(e => e.remove()); const t = h("div", { class: "toast", role: "status", text: msg }); document.body.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); }
+function busy(msg) { const b = h("div", { class: "busy", text: msg }); document.body.append(b); return () => b.remove(); }
+function pickFiles(multiple) {
+  return new Promise(res => {
+    const inp = document.getElementById("file"); inp.multiple = !!multiple; inp.value = "";
+    inp.onchange = () => res([...inp.files]); inp.click();
+  });
+}
+function armed(btn, label, fn) { // two-tap confirmation (dialogs are not available)
+  let t; btn.addEventListener("click", () => {
+    if (btn.classList.contains("armed")) { clearTimeout(t); fn(); return; }
+    const orig = btn.textContent; btn.classList.add("armed"); btn.textContent = label;
+    t = setTimeout(() => { btn.classList.remove("armed"); btn.textContent = orig; }, 2500);
+  });
+  return btn;
+}
+
+/* ====================== state ====================== */
+let reports = [], view = { name: "list", id: null };
+const cur = () => reports.find(r => r.id === view.id);
+function newReport() {
+  return { id: uid(), title: "作業報告書", site: "", date: ymd(new Date()), author: ls.get("author", ""), client: "", company: ls.get("company", ""),
+    summary: "", template: "free", perFree: 3, perPair: 2, free: [], pairs: [], updated: Date.now() };
+}
+/* Starting templates: area names and example comments are editable starting points */
+const PRESETS = {
+  blank: { label: "白紙から作る", desc: "項目を自分で入れます" },
+  restore: { label: "原状回復工事", desc: "施工前・施工後を部屋・部位ごとに並べます",
+    apply: r => Object.assign(r, { title: "原状回復工事 完了報告書", template: "pair", perPair: 2,
+      summary: "退去に伴う原状回復工事を実施しました。各箇所の施工前・施工後の状況をご報告します。",
+      pairs: [
+        ["玄関 床・巾木", "床面洗浄、巾木の汚れ除去"],
+        ["洋室 壁・天井クロス", "汚れ・日焼けのためクロスを張り替え"],
+        ["洋室 床（フローリング）", "キズ部分を補修し、ワックスを塗布"],
+        ["和室 畳・襖", "畳の表替え、襖の張り替え"],
+        ["キッチン", "コンロ・シンク・換気扇を清掃"],
+        ["浴室", "カビ・水垢を除去し、コーキングを打ち替え"],
+        ["洗面所", "洗面台・鏡の清掃、排水口の清掃"],
+        ["トイレ", "便器・床の清掃、クロスを張り替え"],
+        ["バルコニー", "床面を洗浄、排水口を清掃"],
+      ].map(([place, comment]) => ({ id: uid(), place, comment, before: null, after: null })) }) },
+  cleaning: { label: "日常清掃", desc: "共用部の箇所ごとに清掃後の写真を並べます",
+    apply: r => Object.assign(r, { title: "日常清掃 実施報告書", template: "free", perFree: 4,
+      summary: "共用部の日常清掃を実施しました。特記事項はコメント欄に記載しています。",
+      free: [
+        ["エントランス", "床面の掃き・拭き清掃、ガラス扉の拭き上げ"],
+        ["集合ポスト・掲示板", "ポスト周りのチラシ回収、掲示板の拭き上げ"],
+        ["エレベーター", "かご内の床清掃、操作盤・鏡の拭き上げ"],
+        ["共用廊下", "掃き清掃、手すりの拭き上げ"],
+        ["階段", "各階段の掃き清掃、蜘蛛の巣除去"],
+        ["ゴミ置場", "床面の洗浄、分別違反ゴミの整理"],
+        ["駐輪場", "掃き清掃、放置自転車の有無を確認"],
+        ["外周・植栽まわり", "落ち葉・ゴミの拾い集め"],
+      ].map(([place, comment]) => ({ id: uid(), place, comment, photo: null, date: "" })) }) },
+};
+function openNew() {
+  const close = () => ov.remove();
+  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "ひな型を選ぶ" },
+    h("h2", { text: "ひな型を選ぶ" }),
+    h("p", { class: "hint", text: "箇所名とコメントの例が入った状態で始まります。あとから自由に書き換え・削除できます。" }),
+    ...Object.entries(PRESETS).map(([k, p]) => h("button", { class: "btn", type: "button", style: "justify-content:flex-start;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px", onclick: () => {
+      const r = newReport(); if (p.apply) p.apply(r); r.preset = k; reports.push(r); save(r, true); close(); go("edit", r.id);
+    } }, h("span", { text: p.label }), h("span", { class: "hint", style: "font-weight:400", text: p.desc }))),
+    h("button", { class: "btn small", type: "button", text: "やめる", onclick: close }));
+  const ov = h("div", { class: "overlay", onclick: e => { if (e.target === ov) close(); } }, sheet);
+  document.body.append(ov);
+}
+const saveTimers = {};
+function save(r, now) {
+  r.updated = Date.now(); clearTimeout(saveTimers[r.id]);
+  if (now) return db.put(r);
+  saveTimers[r.id] = setTimeout(() => db.put(r), 400);
+}
+function photoIds(r) { return [...r.free.map(i => i.photo && i.photo.pid), ...r.pairs.flatMap(p => [p.before && p.before.pid, p.after && p.after.pid])].filter(Boolean); }
+function go(name, id) { view = { name, id: id ?? view.id }; render(); window.scrollTo(0, 0); }
+
+/* ====================== views ====================== */
+const app = document.getElementById("app");
+function render() {
+  app.replaceChildren();
+  if (view.name === "list") renderList(); else if (view.name === "edit") renderEdit(); else renderPreview();
+}
+
+function topbar(title, left, right) {
+  return h("header", { class: "topbar" }, h("div", { class: "wrap" }, left, h("h1", { text: title }), right));
+}
+
+function renderList() {
+  app.append(topbar("現場写真レポート", h("div", { class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true" })), null));
+  const main = h("main", { class: "wrap" });
+  if (!storageOK) main.append(h("div", { class: "banner", text: "この端末のブラウザでは保存ができない設定です。作成した報告書は画面を閉じると消えるため、作成後すぐにPDFを保存してください。" }));
+  main.append(h("p", { class: "hint", text: "写真を選ぶだけで、大きさのまちまちな写真も同じ枠にそろえて報告書PDFを作れます。データはこの端末の中だけに保存されます。" }));
+  main.append(h("div", { class: "sec-title", text: "報告書一覧" }));
+  const list = [...reports].sort((a, b) => b.updated - a.updated);
+  if (!list.length) main.append(h("div", { class: "empty" }, "まだ報告書がありません。", h("br"), "下の「新しい報告書」から作成してください。"));
+  for (const r of list) {
+    const items = r.template === "free" ? r.free.filter(i => i.photo) : r.pairs.filter(p => p.before || p.after);
+    const first = r.template === "free" ? (r.free[0] && r.free[0].photo) : (r.pairs[0] && (r.pairs[0].after || r.pairs[0].before));
+    const del = armed(h("button", { class: "btn small danger", text: "削除" }), "もう一度で削除", async () => {
+      for (const pid of photoIds(r)) await db.delPhoto(pid);
+      await db.del(r.id); reports = reports.filter(x => x !== r); render(); toast("削除しました");
+    });
+    const card = h("div", { class: "card" },
+      h("div", { class: "rep" }, thumb(first),
+        h("div", { style: "min-width:0;display:flex;flex-direction:column;gap:4px" },
+          h("div", { class: "meta" }, r.sample ? h("span", { class: "chip sample", text: "サンプル" }) : null,
+            h("span", { class: "chip" + (r.template === "pair" ? " pair" : ""), text: r.template === "pair" ? "施工前・施工後" : "自由コメント" }),
+            PRESETS[r.preset] && PRESETS[r.preset].apply ? h("span", { class: "chip", text: PRESETS[r.preset].label }) : null),
+          h("h3", { text: r.site || "（現場名未入力）" }),
+          h("div", { class: "meta" }, h("span", { text: r.title || "報告書" }), h("span", { text: slashDate(r.date) }),
+            h("span", { text: r.template === "pair" ? `${items.length}組` : `写真${items.length}枚` })))),
+      h("div", { class: "row-actions" },
+        h("button", { class: "btn small primary", text: "編集", onclick: () => go("edit", r.id) }),
+        h("button", { class: "btn small", text: "PDFプレビュー", onclick: () => go("preview", r.id) }),
+        h("button", { class: "btn small", text: "複製", onclick: () => duplicate(r) }),
+        h("span", { style: "flex:1" }), del));
+    main.append(card);
+  }
+  app.append(main);
+  app.append(h("div", { class: "bottombar" }, h("div", { class: "wrap" },
+    h("button", { class: "btn primary", text: "＋ 新しい報告書", onclick: openNew }))));
+}
+
+async function duplicate(r) {
+  const stop = busy("複製しています…");
+  try {
+    const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.sample = false; c.site = (r.site || "") + "（コピー）";
+    const copyRef = async ref => { if (!ref) return ref; const b = await db.getPhoto(ref.pid); if (!b) return null; const pid = uid(); await db.putPhoto(pid, b); return { ...ref, pid }; };
+    for (const i of c.free) i.photo = await copyRef(i.photo);
+    for (const p of c.pairs) { p.before = await copyRef(p.before); p.after = await copyRef(p.after); }
+    reports.push(c); await save(c, true);
+  } finally { stop(); }
+  render(); toast("複製しました");
+}
+
+function field(label, key, r, opts = {}) {
+  const inp = opts.multiline ? h("textarea", { id: "f-" + key, rows: 2, placeholder: opts.ph || "" }) : h("input", { id: "f-" + key, type: opts.type || "text", placeholder: opts.ph || "" });
+  inp.value = r[key] || "";
+  inp.addEventListener("input", () => { r[key] = inp.value; if (opts.remember) ls.set(key, inp.value); save(r); });
+  return h("label", { class: "f" }, label, inp);
+}
+function seg(options, value, onpick) {
+  const s = h("div", { class: "seg", role: "group" });
+  for (const [v, label] of options) s.append(h("button", { type: "button", "aria-pressed": String(v === value), text: label, onclick: () => onpick(v) }));
+  return s;
+}
+
+function renderEdit() {
+  const r = cur(); if (!r) return go("list");
+  app.append(topbar("報告書の編集", h("button", { class: "btn ghost small", text: "‹ 一覧", onclick: () => { save(r, true); go("list"); } }), null));
+  const main = h("main", { class: "wrap" });
+  if (r.sample) main.append(h("div", { class: "banner", text: "これは操作を試すためのサンプルです。写真の枠をタップすると位置や大きさを調整できます。" }));
+
+  main.append(h("div", { class: "sec-title", text: "基本情報" }));
+  main.append(h("div", { class: "card" },
+    field("現場名", "site", r, { ph: "例：○○ビル 3階 共用廊下" }),
+    h("div", { class: "grid2" }, field("作業日", "date", r, { type: "date" }), field("報告書タイトル", "title", r)),
+    h("div", { class: "grid2" }, field("提出先（客先名）", "client", r, { ph: "例：△△管理 御中" }), field("作成者", "author", r, { remember: true })),
+    field("会社名（PDFの下に表示）", "company", r, { remember: true }),
+    field("作業内容・全体コメント", "summary", r, { multiline: true, ph: "例：共用廊下の壁面塗装を実施しました。" })));
+
+  main.append(h("div", { class: "sec-title", text: "レイアウト" }));
+  const per = r.template === "free" ? [[2, "2枚"], [3, "3枚"], [4, "4枚"], [6, "6枚"]] : [[2, "2組"], [3, "3組"]];
+  main.append(h("div", { class: "card" },
+    seg([["free", "自由コメント"], ["pair", "施工前・施工後"]], r.template, v => { r.template = v; save(r); render(); }),
+    h("div", { class: "zoomrow" }, h("span", { text: "1ページに" }), h("div", { style: "flex:1" },
+      seg(per, r.template === "free" ? r.perFree : r.perPair, v => { if (r.template === "free") r.perFree = v; else r.perPair = v; save(r); render(); })))));
+
+  main.append(h("div", { class: "sec-title", text: r.template === "free" ? `写真（${r.free.length}枚）` : `施工前・施工後（${r.pairs.length}組）` }));
+  if (r.template === "free") renderFreeItems(main, r); else renderPairItems(main, r);
+  app.append(main);
+  app.append(h("div", { class: "bottombar" }, h("div", { class: "wrap" },
+    h("button", { class: "btn", text: r.template === "free" ? "＋ 写真を追加" : "＋ 写真を追加", onclick: () => addPhotos(r) }),
+    h("button", { class: "btn primary", text: "PDFプレビュー", onclick: () => { save(r, true); go("preview"); } }))));
+}
+
+function moveTools(r, arr, i) {
+  return h("div", { class: "item-tools" },
+    h("button", { class: "btn small", "aria-label": "上へ", text: "↑", disabled: i === 0, onclick: () => { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; save(r); render(); } }),
+    h("button", { class: "btn small", "aria-label": "下へ", text: "↓", disabled: i === arr.length - 1, onclick: () => { [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; save(r); render(); } }),
+    armed(h("button", { class: "btn small danger", text: "削除" }), "もう一度で削除", async () => {
+      const it = arr[i]; arr.splice(i, 1);
+      for (const ref of [it.photo, it.before, it.after]) if (ref) await db.delPhoto(ref.pid);
+      save(r); render();
+    }));
+}
+function textInput(obj, key, r, ph, multiline) {
+  const el = multiline ? h("textarea", { rows: 3, placeholder: ph }) : h("input", { type: key === "date" ? "date" : "text", placeholder: ph });
+  el.value = obj[key] || ""; el.addEventListener("input", () => { obj[key] = el.value; save(r); });
+  return el;
+}
+
+function renderFreeItems(main, r) {
+  if (!r.free.length) main.append(h("div", { class: "empty" }, "下の「写真を追加」から写真を選んでください。", h("br"), "複数枚まとめて選べます。"));
+  r.free.forEach((it, i) => {
+    const fr = h("button", { class: "frame", type: "button", "aria-label": `No.${i + 1} の写真`, onclick: () => it.photo ? openAdjust(r, it, "photo") : fillSlot(r, it, "photo") },
+      it.photo ? thumb(it.photo) : h("span", { class: "add" }, h("b", { text: "＋" }), "写真を入れる"));
+    main.append(h("div", { class: "card" },
+      h("div", { class: "item-head" }, h("span", { class: "no", text: `No.${i + 1}` }), textInput(it, "place", r, "箇所（任意）")),
+      h("div", { class: "item-free" }, fr,
+        h("div", { class: "side" },
+          h("label", { class: "f" }, "撮影日", textInput(it, "date", r)),
+          h("label", { class: "f" }, "コメント", textInput(it, "comment", r, "例：既存塗膜の剥がれを確認", true)))),
+      moveTools(r, r.free, i)));
+  });
+  if (r.free.some(i => !i.photo)) main.append(h("p", { class: "hint", text: "写真を入れなかった箇所はPDFに載りません。" }));
+  main.append(h("button", { class: "btn", text: "＋ 空の枠を追加", onclick: () => { r.free.push({ id: uid(), photo: null, place: "", comment: "", date: "" }); save(r); render(); } }));
+}
+
+function renderPairItems(main, r) {
+  if (!r.pairs.length) main.append(h("div", { class: "empty" }, "「写真をまとめて追加」で選んだ写真は、施工前→施工後の順に入ります。", h("br"), "空いた枠をタップして1枚ずつ入れることもできます。"));
+  r.pairs.forEach((it, i) => {
+    const slot = (key, label) => h("button", { class: "frame", type: "button", "aria-label": `No.${i + 1} ${label}`, onclick: () => it[key] ? openAdjust(r, it, key) : fillSlot(r, it, key) },
+      it[key] ? thumb(it[key]) : h("span", { class: "add" }, h("b", { text: "＋" }), "写真を入れる"),
+      h("span", { class: "tag" + (key === "after" ? " after" : ""), text: label }));
+    main.append(h("div", { class: "card" },
+      h("div", { class: "item-head" }, h("span", { class: "no", text: `No.${i + 1}` }), textInput(it, "place", r, "箇所（例：浴室 壁面）")),
+      h("div", { class: "pair-photos" }, slot("before", "施工前"), slot("after", "施工後")),
+      textInput(it, "comment", r, "コメント（例：カビ除去のうえ防カビ塗装）", true),
+      moveTools(r, r.pairs, i)));
+  });
+  main.append(h("button", { class: "btn", text: "＋ 空の組を追加", onclick: () => { r.pairs.push({ id: uid(), before: null, after: null, place: "", comment: "" }); save(r); render(); } }));
+}
+
+async function addPhotos(r) {
+  const files = await pickFiles(true); if (!files.length) return;
+  const stop = busy(`写真を取り込んでいます…（${files.length}枚）`);
+  try {
+    for (const f of files) {
+      let res; try { res = await importFile(f); } catch { toast("読み込めない写真がありました"); continue; }
+      if (r.template === "free") { const e = r.free.find(i => !i.photo); if (e) { e.photo = res.ref; if (!e.date) e.date = res.date; } else r.free.push({ id: uid(), photo: res.ref, place: "", comment: "", date: res.date }); }
+      else {
+        let p = r.pairs.find(p => !p.before || !p.after);
+        if (!p) { p = { id: uid(), before: null, after: null, place: "", comment: "" }; r.pairs.push(p); }
+        if (!p.before) p.before = res.ref; else p.after = res.ref;
+      }
+    }
+    await save(r, true);
+  } finally { stop(); }
+  render();
+}
+async function fillSlot(r, it, key) {
+  const files = await pickFiles(false); if (!files.length) return;
+  const stop = busy("写真を取り込んでいます…");
+  try { const res = await importFile(files[0]); if (it[key]) await db.delPhoto(it[key].pid); it[key] = res.ref; if (key === "photo" && !it.date) it.date = res.date; await save(r, true); }
+  catch { toast("この写真は読み込めませんでした"); } finally { stop(); }
+  render();
+}
+
+/* ---------- photo adjust sheet: drag to move, slider to zoom ---------- */
+function openAdjust(r, it, key) {
+  const ref = it[key];
+  const cv = h("canvas", { class: "crop", "aria-label": "写真の位置。ドラッグで動かせます" });
+  const paint = () => { const d = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(cv.clientWidth * d) || 800; cv.height = Math.round(cv.width * 3 / 4); drawPhoto(cv.getContext("2d"), ref, 0, 0, cv.width, cv.height); };
+  let drag = null;
+  cv.addEventListener("pointerdown", e => { if (ref.fit === "contain") return; cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY }; });
+  cv.addEventListener("pointermove", e => {
+    if (!drag) return; const p = photoCache.get(ref.pid); if (!p) return;
+    const c = cropRect(p, ref, 4 / 3), k = cv.clientWidth / c.sw;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
+    if (p.w - c.sw > 0.5) ref.fx = clamp(ref.fx - dx / ((p.w - c.sw) * k), 0, 1);
+    if (p.h - c.sh > 0.5) ref.fy = clamp(ref.fy - dy / ((p.h - c.sh) * k), 0, 1);
+    paint();
+  });
+  const end = () => { if (drag) { drag = null; save(r); } };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  const zoom = h("input", { type: "range", min: "1", max: "3", step: "0.05", id: "zoom", "aria-label": "拡大" }); zoom.value = ref.zoom || 1;
+  zoom.addEventListener("input", () => { ref.zoom = +zoom.value; paint(); save(r); });
+  const zoomRow = h("div", { class: "zoomrow" }, h("span", { text: "拡大" }), zoom);
+  const fitSeg = () => seg([["cover", "枠いっぱいに切り抜く"], ["contain", "写真全体を表示"]], ref.fit, v => { ref.fit = v; save(r); zoomRow.hidden = v === "contain"; segBox.replaceChildren(fitSeg()); paint(); });
+  const segBox = h("div", {}, fitSeg()); zoomRow.hidden = ref.fit === "contain";
+  const close = () => { ov.remove(); save(r, true); render(); };
+  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "写真の調整" },
+    h("h2", { text: "写真の調整" }), cv,
+    h("p", { class: "hint", text: "報告書ではこの枠のとおりに写ります。ドラッグで写す位置を、スライダーで拡大を調整できます。" }),
+    segBox, zoomRow,
+    h("div", { class: "row-actions" },
+      h("button", { class: "btn small", text: "↻ 90°回転", onclick: async () => { const s = busy("回転しています…"); try { await rotatePhoto(ref); save(r, true); } finally { s(); } paint(); } }),
+      h("button", { class: "btn small", text: "差し替え", onclick: async () => { ov.remove(); await fillSlot(r, it, key); } }),
+      h("button", { class: "btn small", text: "位置をリセット", onclick: () => { ref.fx = .5; ref.fy = .5; ref.zoom = 1; zoom.value = 1; paint(); save(r); } }),
+      key !== "photo" ? armed(h("button", { class: "btn small danger", text: "写真を外す" }), "もう一度で外す", async () => { await db.delPhoto(ref.pid); it[key] = null; ov.remove(); save(r, true); render(); }) : null),
+    h("button", { class: "btn primary", text: "完了", onclick: close }));
+  const ov = h("div", { class: "overlay", onclick: e => { if (e.target === ov) close(); } }, sheet);
+  document.body.append(ov);
+  loadPhoto(ref.pid).then(() => requestAnimationFrame(paint));
+}
+
+/* ====================== PDF page rendering (A4, base units = 150dpi) ====================== */
+const PW = 1240, PH = 1754, M = 70, CW = PW - 2 * M, INK = "#1b1f24", SUB = "#5d6670", LINE = "#9aa3ad", NAVY = "#1d4f8c", FILL = "#eef2f6";
+const FONT = '"BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif';
+const font = (px, bold) => `${bold ? "700 " : ""}${px}px ${FONT}`;
+function wrapLines(ctx, text, maxW) {
+  const out = [];
+  for (const para of String(text || "").split("\n")) {
+    let line = "";
+    for (const ch of para) { const t = line + ch; if (line && ctx.measureText(t).width > maxW) { out.push(line); line = ch; } else line = t; }
+    out.push(line);
+  }
+  return out;
+}
+function textBox(ctx, text, x, y, w, hgt, size) {
+  if (!text) return;
+  let s = size, lines, lh;
+  for (; ; s -= 2) { ctx.font = font(s); lh = s * 1.45; lines = wrapLines(ctx, text, w); if (lines.length * lh <= hgt || s <= 16) break; }
+  const max = Math.max(1, Math.floor(hgt / lh));
+  if (lines.length > max) { lines = lines.slice(0, max); let l = lines[max - 1]; while (l && ctx.measureText(l + "…").width > w) l = l.slice(0, -1); lines[max - 1] = l + "…"; }
+  ctx.fillStyle = INK; ctx.textBaseline = "top";
+  lines.forEach((l, i) => ctx.fillText(l, x, y + i * lh + (lh - s) / 2));
+}
+function oneLine(ctx, text, x, y, w, size, bold, color) {
+  let s = size; ctx.font = font(s, bold);
+  while (s > 14 && ctx.measureText(text).width > w) { s -= 1; ctx.font = font(s, bold); }
+  let t = text; if (ctx.measureText(t).width > w) { while (t && ctx.measureText(t + "…").width > w) t = t.slice(0, -1); t += "…"; }
+  ctx.fillStyle = color || INK; ctx.textBaseline = "middle"; ctx.fillText(t, x, y);
+}
+function strokeRect(ctx, x, y, w, hgt, c, lw) { ctx.strokeStyle = c || LINE; ctx.lineWidth = lw || 1.5; ctx.strokeRect(x, y, w, hgt); }
+function chip(ctx, label, x, y, bg) {
+  ctx.font = font(20, true); const w = ctx.measureText(label).width + 22;
+  ctx.fillStyle = bg; ctx.fillRect(x, y, w, 32); ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.fillText(label, x + 11, y + 17);
+}
+function photoFrame(ctx, ref, x, y, w, hgt) {
+  if (ref) drawPhoto(ctx, ref, x, y, w, hgt);
+  else { ctx.fillStyle = FILL; ctx.fillRect(x, y, w, hgt); ctx.font = font(22); ctx.fillStyle = SUB; ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.fillText("写真なし", x + w / 2, y + hgt / 2); ctx.textAlign = "left"; }
+  strokeRect(ctx, x, y, w, hgt, "#6d7782", 1.5);
+}
+function layoutPages(r) {
+  const items = r.template === "free" ? r.free.filter(i => i.photo) : r.pairs.filter(p => p.before || p.after);
+  const n = r.template === "free" ? r.perFree : r.perPair, pages = [];
+  for (let i = 0; i < items.length; i += n) pages.push(items.slice(i, i + n).map((it, k) => ({ it, no: i + k + 1 })));
+  if (!pages.length) pages.push([]);
+  return pages;
+}
+function drawHeader(ctx, r, pi, total) {
+  ctx.fillStyle = INK; ctx.textBaseline = "alphabetic"; ctx.font = font(46, true);
+  ctx.fillText(r.title || "報告書", M, M + 46);
+  ctx.font = font(22); ctx.fillStyle = SUB; ctx.textAlign = "right";
+  ctx.fillText(`${pi + 1} / ${total}`, PW - M, M + 44); ctx.textAlign = "left";
+  ctx.fillStyle = NAVY; ctx.fillRect(M, M + 66, CW, 5);
+  let y = M + 88; const rowH = 52, LW = 128, VW = CW / 2 - LW;
+  const cell = (lx, ly, label, value, vw) => {
+    ctx.fillStyle = FILL; ctx.fillRect(lx, ly, LW, rowH);
+    strokeRect(ctx, lx, ly, LW, rowH); strokeRect(ctx, lx + LW, ly, vw, rowH);
+    oneLine(ctx, label, lx + 14, ly + rowH / 2 + 1, LW - 20, 21, true, SUB);
+    oneLine(ctx, value || "", lx + LW + 14, ly + rowH / 2 + 1, vw - 24, 24, false);
+  };
+  cell(M, y, "現場名", r.site, VW); cell(M + CW / 2, y, "作業日", jpDate(r.date), VW); y += rowH;
+  cell(M, y, "提出先", r.client, VW); cell(M + CW / 2, y, "作成者", r.author, VW); y += rowH;
+  if (r.summary) {
+    const sh = 84; ctx.fillStyle = FILL; ctx.fillRect(M, y, LW, sh); strokeRect(ctx, M, y, LW, sh); strokeRect(ctx, M + LW, y, CW - LW, sh);
+    oneLine(ctx, "作業内容", M + 14, y + sh / 2, LW - 20, 21, true, SUB);
+    textBox(ctx, r.summary, M + LW + 14, y + 8, CW - LW - 28, sh - 16, 22); y += sh;
+  }
+  return y + 26;
+}
+function drawFooter(ctx, r) {
+  ctx.strokeStyle = LINE; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(M, PH - M + 14); ctx.lineTo(PW - M, PH - M + 14); ctx.stroke();
+  if (r.company) oneLine(ctx, r.company, M, PH - M + 38, CW * .7, 20, true, SUB);
+}
+function renderPage(ctx, r, page, pi, total, S) {
+  ctx.save(); ctx.setTransform(S, 0, 0, S, 0, 0);
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, PW, PH);
+  const top = drawHeader(ctx, r, pi, total), bottom = PH - M, avail = bottom - top, gap = 22;
+  const n = r.template === "free" ? r.perFree : r.perPair;
+  if (r.template === "free" && n <= 3) {
+    const rowH = (avail - gap * (n - 1)) / n;
+    page.forEach(({ it, no }, k) => {
+      const y = top + k * (rowH + gap);
+      let ph = rowH, pw = ph * 4 / 3; if (pw > CW * .62) { pw = CW * .62; ph = pw * 3 / 4; }
+      photoFrame(ctx, it.photo, M, y, pw, ph);
+      const cx = M + pw + 18, cw = CW - pw - 18;
+      strokeRect(ctx, cx, y, cw, ph);
+      ctx.fillStyle = FILL; ctx.fillRect(cx + .75, y + .75, cw - 1.5, 50);
+      ctx.strokeStyle = LINE; ctx.beginPath(); ctx.moveTo(cx, y + 51); ctx.lineTo(cx + cw, y + 51); ctx.stroke();
+      oneLine(ctx, `No.${no}`, cx + 16, y + 26, 120, 24, true, NAVY);
+      if (it.date) { ctx.textAlign = "right"; oneLine(ctx, `撮影日 ${slashDate(it.date)}`, cx + cw - 16, y + 26, cw - 150, 20, false, SUB); ctx.textAlign = "left"; }
+      let ty = y + 66;
+      if (it.place) { oneLine(ctx, it.place, cx + 16, ty + 14, cw - 32, 24, true); ty += 42; }
+      textBox(ctx, it.comment, cx + 16, ty, cw - 32, ph - (ty - y) - 14, 24);
+    });
+  } else if (r.template === "free") {
+    const rows = n / 2, cellW = (CW - gap) / 2, cellH = (avail - gap * (rows - 1)) / rows;
+    const cmtH = n === 4 ? 200 : 116;
+    let ph = Math.min(cellW * 3 / 4, cellH - cmtH - 8), pw = ph * 4 / 3;
+    page.forEach(({ it, no }, k) => {
+      const x = M + (k % 2) * (cellW + gap), y = top + Math.floor(k / 2) * (cellH + gap);
+      photoFrame(ctx, it.photo, x + (cellW - pw) / 2, y, pw, ph);
+      chip(ctx, `No.${no}`, x + (cellW - pw) / 2, y, "rgba(27,31,36,.82)");
+      const cy = y + ph + 8, ch = cellH - ph - 8;
+      strokeRect(ctx, x, cy, cellW, ch);
+      if (it.place) oneLine(ctx, it.place, x + 12, cy + 22, cellW * .58, 21, true);
+      if (it.date) { ctx.textAlign = "right"; oneLine(ctx, slashDate(it.date), x + cellW - 12, cy + 22, cellW * .36, 18, false, SUB); ctx.textAlign = "left"; }
+      textBox(ctx, it.comment, x + 12, cy + 42, cellW - 24, ch - 50, 21);
+    });
+  } else {
+    const rowH = (avail - gap * (n - 1)) / n, labelH = 46, cmtH = n === 2 ? 118 : 88, pg = 16;
+    let pw = (CW - pg) / 2, ph = pw * 3 / 4;
+    if (ph > rowH - labelH - cmtH) { ph = rowH - labelH - cmtH; pw = ph * 4 / 3; }
+    const px = M + (CW - (pw * 2 + pg)) / 2;
+    page.forEach(({ it, no }, k) => {
+      const y = top + k * (rowH + gap);
+      oneLine(ctx, `No.${no}`, M, y + 20, 110, 24, true, NAVY);
+      oneLine(ctx, it.place || "", M + 100, y + 20, CW - 100, 24, true);
+      const py = y + labelH - 6;
+      photoFrame(ctx, it.before, px, py, pw, ph); chip(ctx, "施工前", px, py, "rgba(27,31,36,.82)");
+      photoFrame(ctx, it.after, px + pw + pg, py, pw, ph); chip(ctx, "施工後", px + pw + pg, py, NAVY);
+      const cy = py + ph + 8, ch = rowH - (cy - y);
+      strokeRect(ctx, M, cy, CW, ch);
+      textBox(ctx, it.comment, M + 14, cy + 10, CW - 28, ch - 20, 22);
+    });
+  }
+  drawFooter(ctx, r);
+  ctx.restore();
+}
+async function ensureAssets(r) {
+  try { await Promise.race([Promise.all([document.fonts.load(font(24)), document.fonts.load(font(24, true))]), new Promise(res => setTimeout(res, 2500))]); } catch {}
+  await Promise.all(photoIds(r).map(loadPhoto));
+}
+
+function renderPreview() {
+  const r = cur(); if (!r) return go("list");
+  app.append(topbar("PDFプレビュー", h("button", { class: "btn ghost small", text: "‹ 編集", onclick: () => go("edit") }), null));
+  const main = h("main", { class: "wrap" });
+  const pagesEl = h("div", { class: "pages" }, h("p", { class: "hint", text: "ページを作成しています…" }));
+  main.append(pagesEl); app.append(main);
+  const pages = layoutPages(r);
+  const goBtn = h("button", { class: "btn primary", text: "PDFを作成して送る・保存する", onclick: () => makeAndSend(r, goBtn) });
+  app.append(h("div", { class: "bottombar" }, h("div", { class: "wrap" }, goBtn)));
+  ensureAssets(r).then(() => {
+    if (view.name !== "preview") return;
+    pagesEl.replaceChildren();
+    const W = Math.min(1240, Math.round((pagesEl.clientWidth || 360) * Math.min(2, devicePixelRatio || 1))), S = W / PW;
+    pages.forEach((pg, i) => {
+      const c = h("canvas"); c.width = W; c.height = Math.round(PH * S);
+      renderPage(c.getContext("2d"), r, pg, i, pages.length, S);
+      pagesEl.append(c, h("div", { class: "pageno", text: `${i + 1} / ${pages.length} ページ` }));
+    });
+    if (!pages[0].length) pagesEl.prepend(h("div", { class: "banner", text: "写真がまだありません。編集画面で写真を追加してください。" }));
+    pagesEl.append(h("p", { class: "hint", text: "下のボタンでPDFを作ると、LINE・メールで送るか、端末に保存するかを選べます。" }));
+  });
+}
+
+let downloads = null;
+async function getDownloads() {
+  if (!downloads) { try { if (window.claude && window.claude.use) downloads = await window.claude.use("downloads"); } catch {} }
+  return downloads;
+}
+const DEVICE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? "ios" : /Android/i.test(navigator.userAgent) ? "android" : "pc";
+const WHERE = {
+  ios: ["iPhoneのブラウザ（Safari・Chrome）で開いている場合：「ファイル」アプリ →「ブラウズ」→「ダウンロード」に入ります。", "ClaudeのiPhoneアプリで開いている場合：保存を押すと共有メニューが出ます。そこでLINEやメールを選べばPDF付きで送れます。保存だけなら「“ファイル”に保存」を選んでください。"],
+  android: ["Androidでは「Files」や「マイファイル」アプリの「ダウンロード」フォルダに入ります。", "そのファイルを長押しして「共有」を選ぶと、LINEやメールでPDF付きで送れます。"],
+  pc: ["パソコンでは「ダウンロード」フォルダに入ります。メールに添付して送ってください。"],
+};
+async function buildPDF(r) {
+  await ensureAssets(r);
+  const pages = layoutPages(r), S = 1.35, pdf = new jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+  const c = document.createElement("canvas"); c.width = Math.round(PW * S); c.height = Math.round(PH * S);
+  const ctx = c.getContext("2d");
+  pages.forEach((pg, i) => { if (i) pdf.addPage(); renderPage(ctx, r, pg, i, pages.length, S); pdf.addImage(c.toDataURL("image/jpeg", .9), "JPEG", 0, 0, 210, 297, undefined, "FAST"); });
+  pdf.setProperties({ title: `${r.title} ${r.site}` });
+  const name = `${(r.date || "").replace(/-/g, "")}_${r.site || "現場"}_${r.title || "報告書"}.pdf`.replace(/[\\/:*?"<>|\s]+/g, "_");
+  return { blob: pdf.output("blob"), name, pages: pages.length };
+}
+async function makeAndSend(r, btn) {
+  if (!window.jspdf) { toast("PDF作成の部品を読み込めませんでした。通信状態を確認して開き直してください。"); return; }
+  btn.disabled = true; const stop = busy("PDFを作成しています…");
+  let out;
+  try { out = await buildPDF(r); } catch (e) { toast("PDFを作成できませんでした"); }
+  finally { stop(); btn.disabled = false; }
+  if (out) { getDownloads(); openSend(r, out); }
+}
+async function saveFile(out) {
+  const d = await getDownloads();
+  try {
+    if (d) await d.save({ filename: out.name, data: out.blob });
+    else { const a = h("a", { href: URL.createObjectURL(out.blob), download: out.name }); document.body.append(a); a.click(); a.remove(); }
+    return true;
+  } catch (e) {
+    const code = e && e.code;
+    if (code === "declined") toast("保存をキャンセルしました");
+    else if (code === "host_unavailable") toast("このアプリでは保存できません。ブラウザで開いて保存してください。");
+    else if (code === "rate_limited") toast("少し待ってからもう一度お試しください");
+    else toast("この画面ではPDFを保存できませんでした");
+    return false;
+  }
+}
+function mailText(r) {
+  const subject = `【${r.title || "報告書"}】${r.site || ""} ${slashDate(r.date)}`.trim();
+  const body = [r.client || "ご担当者様", "", "いつもお世話になっております。", `${r.site || "現場"}の${r.title || "報告書"}（${jpDate(r.date)}）を添付にてお送りします。`, "ご確認のほど、よろしくお願いいたします。", "", [r.company, r.author].filter(Boolean).join(" ")].join("\n").trim();
+  return { subject, body };
+}
+async function copyText(t, okMsg) {
+  try { await navigator.clipboard.writeText(t); toast(okMsg); return true; } catch { toast("コピーできませんでした。長押ししてコピーしてください"); return false; }
+}
+function openSend(r, out) {
+  const t = mailText(r), past = (() => { try { return JSON.parse(ls.get("mails", "[]")) || []; } catch { return []; } })();
+  const kb = Math.max(1, Math.round(out.blob.size / 1024));
+  const guide = h("div", { class: "banner", style: "display:flex;flex-direction:column;gap:6px" },
+    h("b", { text: "保存したPDFの場所" }), ...WHERE[DEVICE].map(x => h("span", { text: x })));
+  const rememberMail = () => { const m = to.value.trim(); if (m) { r.email = m; save(r); ls.set("mails", JSON.stringify([m, ...past.filter(x => x !== m)].slice(0, 8))); } };
+  const share = () => {
+    rememberMail();
+    if (to.value.trim()) copyText(to.value.trim(), "宛先をコピーしました。メールの宛先欄に貼り付けてください");
+    let file = null; try { file = new File([out.blob], out.name, { type: "application/pdf" }); } catch {}
+    const data = { files: file ? [file] : [], title: t.subject, text: t.body };
+    let can = false; try { can = !!(file && navigator.canShare && navigator.canShare({ files: data.files })); } catch {}
+    if (can) navigator.share(data).then(() => toast("送り先のアプリに渡しました")).catch(e => { if (e && e.name === "AbortError") return; viaSave(); });
+    else viaSave();
+  };
+  const viaSave = async () => { if (await saveFile(out)) { guide.hidden = false; toast("PDFを保存しました。下の案内から送ってください"); } };
+  const to = h("input", { type: "email", id: "mail-to", inputmode: "email", autocomplete: "email", placeholder: "例：tantou@example.co.jp", list: "mail-list" });
+  to.value = r.email || past[0] || "";
+  const close = () => ov.remove();
+  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "PDFを送る・保存する" },
+    h("h2", { text: "PDFができました" }),
+    h("p", { class: "hint" }, h("b", { text: out.name }), `（${out.pages}ページ・${kb >= 1024 ? (kb / 1024).toFixed(1) + "MB" : kb + "KB"}）`),
+    h("button", { class: "btn primary", type: "button", text: "LINE・メールで送る／保存先を選ぶ", onclick: share }),
+    h("p", { class: "hint", text: "共有メニューが開きます。LINEやメールを選ぶとPDFが添付された状態で開きます。保存したいときは「“ファイル”に保存」（iPhone）や「ドライブに保存」（Android）を選ぶと、保存先を選べます。" }),
+    h("label", { class: "f" }, "メールで送る場合の宛先（任意）", to), h("datalist", { id: "mail-list" }, past.map(m => h("option", { value: m }))),
+    h("div", { class: "row-actions" },
+      h("button", { class: "btn small", type: "button", text: "宛先をコピー", onclick: () => { rememberMail(); to.value.trim() ? copyText(to.value.trim(), "宛先をコピーしました") : toast("宛先を入力してください"); } }),
+      h("button", { class: "btn small", type: "button", text: "件名・本文をコピー", onclick: () => copyText(`${t.subject}\n\n${t.body}`, "件名と本文をコピーしました") })),
+    h("button", { class: "btn", type: "button", text: "ダウンロードフォルダに保存する", onclick: async () => { if (await saveFile(out)) { guide.hidden = false; toast("PDFを保存しました"); } } }),
+    guide,
+    h("button", { class: "btn small", type: "button", text: "閉じる", onclick: close }));
+  guide.hidden = true;
+  const ov = h("div", { class: "overlay", onclick: e => { if (e.target === ov) close(); } }, sheet);
+  document.body.append(ov);
+}
+
+/* ====================== sample data (first launch only) ====================== */
+function samplePhoto(w, h, kind, label) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d");
+  if (kind === "dirty" || kind === "clean") {
+    x.fillStyle = kind === "dirty" ? "#c9bfae" : "#f1efe9"; x.fillRect(0, 0, w, h);
+    x.fillStyle = kind === "dirty" ? "#8e8676" : "#d9d6cf"; x.fillRect(0, h * .78, w, h * .22);
+    if (kind === "dirty") { for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(70,62,48,${.08 + Math.random() * .18})`; x.beginPath(); x.ellipse(w * Math.random(), h * .7 * Math.random(), 10 + Math.random() * w * .06, 8 + Math.random() * h * .05, 0, 0, 7); x.fill(); } }
+    x.strokeStyle = "rgba(0,0,0,.15)"; x.lineWidth = 3; x.beginPath(); x.moveTo(0, h * .78); x.lineTo(w, h * .78); x.stroke();
+  } else if (kind === "tile-old" || kind === "tile-new") {
+    x.fillStyle = kind === "tile-old" ? "#b7b0a2" : "#e9ecef"; x.fillRect(0, 0, w, h);
+    const s = Math.min(w, h) / 6; x.strokeStyle = kind === "tile-old" ? "#6e665a" : "#bcc3ca"; x.lineWidth = kind === "tile-old" ? 5 : 3;
+    for (let i = 0; i <= w; i += s) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); }
+    for (let j = 0; j <= h; j += s) { x.beginPath(); x.moveTo(0, j); x.lineTo(w, j); x.stroke(); }
+    if (kind === "tile-old") { x.strokeStyle = "#3f3a33"; x.lineWidth = 4; x.beginPath(); x.moveTo(w * .3, h * .2); x.lineTo(w * .45, h * .45); x.lineTo(w * .4, h * .7); x.stroke(); }
+  } else {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#9cc3e4"); g.addColorStop(.6, "#dbe8f1"); g.addColorStop(.6, "#8b8f93"); g.addColorStop(1, "#6b6f73");
+    x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = "#d8d2c4"; x.fillRect(w * .2, h * .18, w * .45, h * .42);
+    x.fillStyle = "#7f9bb3"; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) x.fillRect(w * (.24 + i * .14), h * (.22 + j * .12), w * .09, h * .08);
+  }
+  x.fillStyle = "rgba(0,0,0,.55)"; const fs = Math.round(Math.min(w, h) * .05); x.font = `700 ${fs}px sans-serif`;
+  const t = `サンプル ${label}（${w}×${h}）`, tw = x.measureText(t).width;
+  x.fillRect(w - tw - fs * 1.2, h - fs * 2, tw + fs, fs * 1.5); x.fillStyle = "#fff"; x.textBaseline = "middle"; x.fillText(t, w - tw - fs * .7, h - fs * 1.25);
+  return canvasToBlob(c, .85);
+}
+async function addSample(spec) { const pid = uid(); const b = await samplePhoto(...spec); await db.putPhoto(pid, b); return { pid, fit: "cover", zoom: 1, fx: .5, fy: .5 }; }
+async function seed() {
+  const d = ymd(new Date());
+  const a = newReport(); Object.assign(a, { sample: true, site: "サンプル現場 ○○マンション 共用部", client: "△△管理株式会社 御中", author: "現場 太郎", company: "", summary: "共用廊下および外壁の点検を行いました。写真は縦長・横長・正方形が混在していますが、同じ枠にそろえて配置されます。", template: "free", perFree: 3 });
+  a.free = [
+    { id: uid(), photo: await addSample([1200, 900, "building", "横長"]), date: d, comment: "建物外観。北面より撮影。" },
+    { id: uid(), photo: await addSample([900, 1200, "dirty", "縦長"]), date: d, comment: "共用廊下 壁面。汚れと塗膜の劣化を確認しました。" },
+    { id: uid(), photo: await addSample([1000, 1000, "tile-old", "正方形"]), date: d, comment: "エントランス床タイルにひび割れ1か所。次回補修を提案します。" },
+  ];
+  const b = newReport(); Object.assign(b, { sample: true, site: "サンプル現場 ○○ビル 3階", client: "△△管理株式会社 御中", author: "現場 太郎", template: "pair", perPair: 2, updated: Date.now() - 1000 });
+  b.pairs = [
+    { id: uid(), place: "3階 共用廊下 壁面", before: await addSample([900, 1200, "dirty", "縦長"]), after: await addSample([1280, 720, "clean", "横長"]), comment: "高圧洗浄後、下地調整のうえ2回塗りで仕上げました。" },
+    { id: uid(), place: "エントランス 床", before: await addSample([1000, 1000, "tile-old", "正方形"]), after: await addSample([1200, 900, "tile-new", "横長"]), comment: "割れたタイル4枚を交換し、目地を補修しました。" },
+  ];
+  b.updated = a.updated - 1;
+  reports.push(a, b); await db.put(a); await db.put(b);
+}
+
+async function seed2() {
+  const d = ymd(new Date());
+  const a = newReport(); PRESETS.restore.apply(a);
+  Object.assign(a, { sample: true, preset: "restore", site: "サンプル ○○コーポ 201号室", client: "△△不動産管理 御中", author: "現場 太郎" });
+  const shots = { "玄関 床・巾木": [[900, 1200, "dirty", "縦長"], [1200, 900, "clean", "横長"]], "洋室 壁・天井クロス": [[1280, 720, "dirty", "横長"], [1000, 1000, "clean", "正方形"]], "洋室 床（フローリング）": [[1200, 900, "tile-old", "横長"], [900, 1200, "tile-new", "縦長"]] };
+  a.pairs = a.pairs.filter(p => shots[p.place]);
+  for (const p of a.pairs) { p.before = await addSample(shots[p.place][0]); p.after = await addSample(shots[p.place][1]); }
+  const b = newReport(); PRESETS.cleaning.apply(b);
+  Object.assign(b, { sample: true, preset: "cleaning", site: "サンプル ○○レジデンス 共用部", client: "△△管理株式会社 御中", author: "清掃 花子" });
+  const cl = [[1200, 900, "building", "横長"], [900, 1200, "clean", "縦長"], [1000, 1000, "tile-new", "正方形"], [1280, 720, "clean", "横長"]];
+  b.free = b.free.slice(0, 4);
+  for (let i = 0; i < 4; i++) { b.free[i].photo = await addSample(cl[i]); b.free[i].date = d; }
+  b.free[3].comment += "。手すり1か所にぐらつきあり、ご確認をお願いします。";
+  a.updated = Date.now() + 2; b.updated = Date.now() + 1;
+  reports.push(a, b); await db.put(a); await db.put(b);
+}
+
+/* ====================== boot ====================== */
+(async () => {
+  app.append(h("p", { class: "wrap hint", style: "padding-block:24px", text: "読み込んでいます…" }));
+  await openDB();
+  reports = await db.all();
+  if (!reports.length && ls.get("seeded", "") !== "1") { try { await seed(); ls.set("seeded", "1"); } catch {} }
+  if (ls.get("seeded2", "") !== "1" && !reports.some(r => r.preset === "restore" && r.sample)) { try { await seed2(); ls.set("seeded2", "1"); } catch {} }
+  render();
+  try { if (window.claude && window.claude.use) { downloads = await window.claude.use("downloads"); } } catch { downloads = null; }
+})();
+</script>
+
+</body>
+</html>
