@@ -97,6 +97,14 @@ textarea { resize: vertical; min-height: 64px; }
 .zoomrow input { flex: 1; accent-color: var(--accent); }
 .toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 30; max-width: calc(100% - 32px); }
 .banner { background: var(--surface2); border: 1px solid var(--hi); color: var(--ink); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.syncchip { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.syncchip.warn { color: var(--danger); font-weight: 700; }
+.topbar .syncchip { margin-left: auto; }
+.card.drive { display: flex; flex-direction: column; gap: 8px; }
+.card.drive .hint { margin: 0; }
+.banner.reconnect { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+a.btn { text-decoration: none; color: var(--ink); }
+a.btn.primary { color: var(--accent-ink); }
 .busy { position: fixed; inset: 0; z-index: 25; background: rgba(8,14,22,.45); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: .6; } } }
 </style>
@@ -138,7 +146,11 @@ const db = {
   async put(r) { mem.reports.set(r.id, r); if (idb) try { await tx("reports", "readwrite", s => s.put(JSON.parse(JSON.stringify(r)))); } catch (e) { warnStorage(); } },
   async del(id) { mem.reports.delete(id); if (idb) try { await tx("reports", "readwrite", s => s.delete(id)); } catch {} },
   async putPhoto(id, blob) { mem.photos.set(id, blob); if (idb) try { await tx("photos", "readwrite", s => s.put({ id, blob })); } catch (e) { warnStorage(); } },
-  async getPhoto(id) { if (mem.photos.has(id)) return mem.photos.get(id); if (!idb) return null; try { const o = await tx("photos", "readonly", s => s.get(id)); if (o) mem.photos.set(id, o.blob); return o ? o.blob : null; } catch { return null; } },
+  async getPhoto(id) {
+    if (mem.photos.has(id)) return mem.photos.get(id);
+    if (idb) try { const o = await tx("photos", "readonly", s => s.get(id)); if (o) { mem.photos.set(id, o.blob); return o.blob; } } catch {}
+    return drivePhoto(id); // not on this device yet: fetch it from Google Drive
+  },
   async delPhoto(id) { mem.photos.delete(id); photoCache.delete(id); if (idb) try { await tx("photos", "readwrite", s => s.delete(id)); } catch {} },
 };
 function warnStorage() { if (storageOK) { storageOK = false; toast("この端末では保存できませんでした。画面を閉じると内容が消えます。"); } }
@@ -171,8 +183,10 @@ async function rotatePhoto(ref) {
   const p = await loadPhoto(ref.pid); if (!p) return;
   const c = document.createElement("canvas"); c.width = p.h; c.height = p.w;
   const x = c.getContext("2d"); x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(p.img, 0, 0);
-  const blob = await canvasToBlob(c, .9); await db.putPhoto(ref.pid, blob);
-  photoCache.set(ref.pid, { img: await blobToImage(blob), w: c.width, h: c.height });
+  // photos are never overwritten: a rotated photo gets a new id, so Drive sync only ever adds/removes files
+  const blob = await canvasToBlob(c, .9), pid = uid(); await db.putPhoto(pid, blob);
+  photoCache.set(pid, { img: await blobToImage(blob), w: c.width, h: c.height });
+  await db.delPhoto(ref.pid); ref.pid = pid;
   ref.fx = .5; ref.fy = .5;
 }
 /* Draw a photo into a frame: "cover" crops to fill the frame uniformly, "contain" shows the whole photo */
@@ -247,7 +261,7 @@ let reports = [], view = { name: "list", id: null };
 const cur = () => reports.find(r => r.id === view.id);
 function newReport() {
   return { id: uid(), title: "作業報告書", site: "", date: ymd(new Date()), author: ls.get("author", ""), client: "", company: ls.get("company", ""),
-    summary: "", template: "free", perFree: 3, perPair: 2, free: [], pairs: [], updated: Date.now() };
+    summary: "", template: "free", perFree: 3, perPair: 2, free: [], pairs: [], created: ymd(new Date()), updated: Date.now() };
 }
 /* Starting templates: area names and example comments are editable starting points */
 const PRESETS = {
@@ -295,11 +309,234 @@ function openNew() {
 const saveTimers = {};
 function save(r, now) {
   r.updated = Date.now(); clearTimeout(saveTimers[r.id]);
+  schedulePush(r, now ? 1500 : 4000);
   if (now) return db.put(r);
   saveTimers[r.id] = setTimeout(() => db.put(r), 400);
 }
 function photoIds(r) { return [...r.free.map(i => i.photo && i.photo.pid), ...r.pairs.flatMap(p => [p.before && p.before.pid, p.after && p.after.pid])].filter(Boolean); }
-function go(name, id) { view = { name, id: id ?? view.id }; render(); window.scrollTo(0, 0); }
+function go(name, id) { view = { name, id: id ?? view.id }; render(); window.scrollTo(0, 0); if (name === "list") syncNow(); }
+
+/* ====================== Google Drive sync ======================
+   Each signed-in person's own Drive:  写真報告書アプリ / 2026-12-01_現場名 / { 写真/, 作成中データ.json, 報告書.pdf, 報告書.xlsx }
+   This device keeps a full copy (IndexedDB) so the app works offline; Drive is the shared copy between PC and phone.
+   Conflicts: the newer edit wins (r.updated). Uses the drive.file scope, so the app only sees files it created. */
+const GOOGLE_CLIENT_ID = "931616458196-kgb65b3o84kfup19l382beslr1tgtd2v.apps.googleusercontent.com"; // ← GoogleのクライアントID（〜.apps.googleusercontent.com）をここに貼り付けます
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const ROOT_NAME = "写真報告書アプリ", JSON_NAME = "作成中データ（アプリ用・編集しないでください）.json";
+const GAPI = "https://www.googleapis.com/drive/v3", GUP = "https://www.googleapis.com/upload/drive/v3";
+const FOLDER = "application/vnd.google-apps.folder", XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const gd = { token: null, exp: 0, email: ls.get("gEmail", ""), rootId: ls.get("gRoot", ""), client: null, resolve: null, pending: 0, error: false, last: 0 };
+const driveSet = () => !!GOOGLE_CLIENT_ID;
+const driveOn = () => !!gd.token && Date.now() < gd.exp;
+const wasOn = () => ls.get("gOn", "") === "1";
+
+const scripts = {};
+function loadScript(src) {
+  return scripts[src] || (scripts[src] = new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = src; s.async = true; s.onload = res;
+    s.onerror = () => { delete scripts[src]; s.remove(); rej(new Error("load " + src)); }; document.head.append(s);
+  }));
+}
+function driveInit() {
+  if (!driveSet()) return;
+  loadScript("https://accounts.google.com/gsi/client").then(() => {
+    gd.client = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID, scope: DRIVE_SCOPE,
+      callback: t => { const done = gd.resolve; gd.resolve = null;
+        if (t && t.access_token && google.accounts.oauth2.hasGrantedAllScopes(t, DRIVE_SCOPE)) { gd.token = t.access_token; gd.exp = Date.now() + (Number(t.expires_in || 3600) - 120) * 1000; done && done(true); }
+        else { if (t && t.access_token) toast("「ドライブのファイルの参照・作成」にチェックを入れて許可してください"); done && done(false); } },
+      error_callback: () => { const done = gd.resolve; gd.resolve = null; done && done(false); },
+    });
+    updateSyncUI();
+  }).catch(() => updateSyncUI());
+}
+/* Must be called directly from a tap (the Google window is a popup) */
+function driveConnect() {
+  if (!gd.client) { toast("Googleの準備中です。数秒待ってからもう一度押してください"); driveInit(); return Promise.resolve(false); }
+  return new Promise(res => {
+    gd.resolve = res;
+    try { gd.client.requestAccessToken(gd.email ? { prompt: "", login_hint: gd.email } : { prompt: "select_account" }); } catch { gd.resolve = null; res(false); }
+  }).then(async ok => {
+    if (!ok) { toast("Googleに接続できませんでした"); updateSyncUI(); return false; }
+    ls.set("gOn", "1"); clearTimeout(gd.expT); gd.expT = setTimeout(updateSyncUI, gd.exp - Date.now() + 1000);
+    try { const a = await gjson(`${GAPI}/about?fields=user(emailAddress)`); gd.email = a.user.emailAddress || ""; ls.set("gEmail", gd.email); } catch {}
+    toast("Googleドライブに接続しました");
+    await syncNow(); return true;
+  });
+}
+function driveDisconnect() {
+  try { if (gd.token) google.accounts.oauth2.revoke(gd.token, () => {}); } catch {}
+  gd.token = null; gd.exp = 0; ls.set("gOn", ""); ls.set("gEmail", ""); ls.set("gRoot", ""); gd.email = ""; gd.rootId = "";
+  render(); toast("接続を解除しました（この端末のデータは残っています）");
+}
+
+async function gapi(url, opts = {}) {
+  if (!driveOn()) { gd.token = null; throw Object.assign(new Error("auth"), { auth: true }); }
+  const res = await fetch(url, { ...opts, headers: { Authorization: "Bearer " + gd.token, ...(opts.headers || {}) } });
+  if (res.status === 401) { gd.token = null; throw Object.assign(new Error("auth"), { auth: true }); }
+  if (!res.ok) throw Object.assign(new Error("drive " + res.status), { status: res.status });
+  return res;
+}
+const gjson = async (url, opts) => (await gapi(url, opts)).json();
+function multipart(meta, blob) {
+  const b = "genba" + uid() + uid();
+  const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${blob.type || "application/octet-stream"}\r\n\r\n`, blob, `\r\n--${b}--`]);
+  return { body, headers: { "Content-Type": `multipart/related; boundary=${b}` } };
+}
+const jsonReq = (method, meta) => ({ method, headers: { "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify(meta) });
+const gCreate = (meta, blob) => blob ? gjson(`${GUP}/files?uploadType=multipart&fields=id`, { method: "POST", ...multipart(meta, blob) }) : gjson(`${GAPI}/files?fields=id`, jsonReq("POST", meta));
+const gUpdate = (id, meta, blob) => blob ? gjson(`${GUP}/files/${id}?uploadType=multipart&fields=id`, { method: "PATCH", ...multipart(meta || {}, blob) }) : gjson(`${GAPI}/files/${id}?fields=id`, jsonReq("PATCH", meta));
+async function gList(q, fields) {
+  const out = []; let tok = "";
+  do { const l = await gjson(`${GAPI}/files?q=${encodeURIComponent(q)}&spaces=drive&pageSize=1000&fields=nextPageToken,files(${fields})${tok ? "&pageToken=" + encodeURIComponent(tok) : ""}`); out.push(...(l.files || [])); tok = l.nextPageToken; } while (tok);
+  return out;
+}
+async function gAlive(id) { try { const f = await gjson(`${GAPI}/files/${id}?fields=id,trashed`); return !f.trashed; } catch (e) { if (e.auth) throw e; if (e.status === 404) return false; throw e; } }
+
+/* One Drive job at a time, so folders are never created twice */
+let chain = Promise.resolve();
+function queue(fn) {
+  gd.pending++; updateSyncUI();
+  const p = chain.then(fn);
+  chain = p.then(() => { gd.error = false; }, e => { gd.error = !e.auth; if (!e.auth) console.warn(e); }).finally(() => { gd.pending--; if (!gd.pending) gd.last = Date.now(); updateSyncUI(); });
+  return p;
+}
+const pushTimers = {};
+function schedulePush(r, delay) {
+  if (r.sample || !driveOn()) return;
+  clearTimeout(pushTimers[r.id]); pushTimers[r.id] = setTimeout(() => { delete pushTimers[r.id]; queue(() => pushReport(r)).catch(() => {}); }, delay);
+  updateSyncUI();
+}
+function flushPushes() { for (const id of Object.keys(pushTimers)) { clearTimeout(pushTimers[id]); delete pushTimers[id]; const r = reports.find(x => x.id === id); if (r) queue(() => pushReport(r)).catch(() => {}); } }
+const isDirty = r => !r.sample && (r._synced !== r.updated || !(r.drive && r.drive.jsonId));
+const folderName = r => `${r.created || r.date || ymd(new Date())}_${(r.site || "現場名未入力").trim()}`.replace(/[\\/]+/g, "・");
+
+async function ensureRoot() {
+  if (gd.rootId && await gAlive(gd.rootId)) return gd.rootId;
+  const found = await gList("appProperties has { key='kind' and value='genba-root' } and trashed=false", "id");
+  gd.rootId = found.length ? found[0].id : (await gCreate({ name: ROOT_NAME, mimeType: FOLDER, appProperties: { kind: "genba-root" } })).id;
+  ls.set("gRoot", gd.rootId); return gd.rootId;
+}
+async function ensureFolder(r) {
+  const root = await ensureRoot();
+  const d = r.drive || (r.drive = {}); d.photos = d.photos || {};
+  const name = folderName(r);
+  if (d.folderId && d.folderName !== name) {
+    try { await gUpdate(d.folderId, { name }); d.folderName = name; } catch (e) { if (e.status === 404) d.folderId = null; else throw e; }
+  }
+  if (!d.folderId) {
+    Object.assign(d, { folderId: (await gCreate({ name, mimeType: FOLDER, parents: [root], appProperties: { kind: "genba-folder", rid: r.id } })).id, folderName: name, photosId: null, photos: {}, jsonId: null, pdfId: null, xlsxId: null });
+  }
+  if (!d.photosId) d.photosId = (await gCreate({ name: "写真", mimeType: FOLDER, parents: [d.folderId] })).id;
+  return d;
+}
+async function pushReport(r) {
+  if (r.sample || !reports.includes(r) || !isDirty(r)) return;
+  const d = await ensureFolder(r), ids = photoIds(r);
+  for (const pid of ids) if (!d.photos[pid]) {
+    const b = await db.getPhoto(pid); if (!b) continue;
+    d.photos[pid] = (await gCreate({ name: `${pid}.jpg`, parents: [d.photosId], mimeType: "image/jpeg" }, b)).id;
+  }
+  for (const pid of Object.keys(d.photos)) if (!ids.includes(pid)) {
+    try { await gapi(`${GAPI}/files/${d.photos[pid]}`, { method: "DELETE" }); } catch (e) { if (e.auth) throw e; }
+    delete d.photos[pid];
+  }
+  const upd = r.updated, snap = JSON.parse(JSON.stringify(r)); delete snap._synced;
+  const blob = new Blob([JSON.stringify(snap)], { type: "application/json" });
+  const props = { kind: "genba-report", rid: r.id, updated: String(upd) };
+  if (d.jsonId) { try { await gUpdate(d.jsonId, { appProperties: props }, blob); } catch (e) { if (e.status === 404) d.jsonId = null; else throw e; } }
+  if (!d.jsonId) d.jsonId = (await gCreate({ name: JSON_NAME, parents: [d.folderId], appProperties: props }, blob)).id;
+  r._synced = upd; await db.put(r);
+}
+/* Bring this device and Drive up to date: newer side wins, deletions carry over */
+async function syncAll() {
+  await ensureRoot();
+  const files = await gList("appProperties has { key='kind' and value='genba-report' } and trashed=false", "id,parents,appProperties");
+  const tomb = tombs(); let changed = false;
+  for (const f of files) {
+    const rid = f.appProperties.rid, upd = Number(f.appProperties.updated) || 0;
+    if (tomb[rid]) { try { await gUpdate(tomb[rid].folder || f.parents[0], { trashed: true }); delete tomb[rid]; } catch (e) { if (e.auth) throw e; } continue; }
+    let local = reports.find(x => x.id === rid);
+    const open = local && view.name !== "list" && view.id === rid; // never swap out the report being edited
+    if (!open && (!local || upd > local.updated)) {
+      const r = await (await gapi(`${GAPI}/files/${f.id}?alt=media`)).json();
+      r.drive = r.drive || {}; r.drive.jsonId = f.id; r._synced = r.updated;
+      if (local) reports[reports.indexOf(local)] = r; else reports.push(r);
+      await db.put(r); changed = true;
+    } else if (local) {
+      if (!local.drive || !local.drive.jsonId) { local.drive = local.drive || {}; local.drive.jsonId = f.id; }
+      if (local.updated === upd) { if (local._synced !== upd) { local._synced = upd; await db.put(local); } }
+      else await pushReport(local);
+    }
+  }
+  const remote = new Set(files.map(f => f.appProperties.rid));
+  for (const r of [...reports]) {
+    if (r.sample || remote.has(r.id)) continue;
+    if (r.drive && r.drive.jsonId && !isDirty(r) && !(await gAlive(r.drive.jsonId))) { // deleted on the other device
+      if (view.name !== "list" && view.id === r.id) continue;
+      for (const pid of photoIds(r)) await db.delPhoto(pid);
+      await db.del(r.id); reports = reports.filter(x => x !== r); changed = true;
+    } else if (!r.drive || !r.drive.jsonId || isDirty(r)) await pushReport(r);
+  }
+  for (const [rid, t] of Object.entries(tomb)) if (Date.now() - t.t > 30 * 864e5) delete tomb[rid];
+  ls.set("tombs", JSON.stringify(tomb));
+  if (changed && view.name === "list") render();
+}
+function syncNow() { if (!driveOn()) return Promise.resolve(); return queue(syncAll).catch(() => toast("ドライブとの同期に失敗しました。時間をおいて「今すぐ同期」を押してください")); }
+function tombs() { try { return JSON.parse(ls.get("tombs", "{}")) || {}; } catch { return {}; } }
+function forgetReport(r) { // after deleting on this device: move its Drive folder to the trash (now, or on the next sync)
+  if (r.sample || !r.drive || !r.drive.folderId) return;
+  const t = tombs(); t[r.id] = { folder: r.drive.folderId, t: Date.now() }; ls.set("tombs", JSON.stringify(t));
+  if (driveOn()) queue(async () => { await gUpdate(r.drive.folderId, { trashed: true }); const t2 = tombs(); delete t2[r.id]; ls.set("tombs", JSON.stringify(t2)); }).catch(() => {});
+}
+async function drivePhoto(pid) {
+  if (!driveOn()) return null;
+  const r = reports.find(x => x.drive && x.drive.photos && x.drive.photos[pid]); if (!r) return null;
+  try { const b = await (await gapi(`${GAPI}/files/${r.drive.photos[pid]}?alt=media`)).blob(); await db.putPhoto(pid, b); return b; } catch { return null; }
+}
+async function putFile(id, name, mime, blob, parent) {
+  if (id) { try { return (await gUpdate(id, { name }, blob)).id; } catch (e) { if (e.status !== 404) throw e; } }
+  return (await gCreate({ name, parents: [parent], mimeType: mime }, blob)).id;
+}
+const folderUrl = id => `https://drive.google.com/drive/folders/${id}`;
+
+/* ---------- status shown on screen ---------- */
+function syncText() {
+  if (!driveSet()) return "";
+  if (!driveOn()) return reports.some(isDirty) && wasOn() ? "⚠ ドライブ未接続（この端末にだけ保存中）" : "ドライブ未接続";
+  if (gd.pending || Object.keys(pushTimers).length) return "ドライブに保存中…";
+  if (gd.error) return "⚠ ドライブに保存できませんでした";
+  return "✓ ドライブに保存済み";
+}
+function syncChip() { return h("span", { class: "syncchip", "aria-live": "polite", text: syncText() }); }
+function reconnectBanner() {
+  return h("div", { class: "banner reconnect", hidden: !(driveSet() && wasOn() && !driveOn()) },
+    h("span", { text: "Googleドライブとの接続が切れています（約1時間で切れます）。変更はこの端末に残っているので、再接続するとドライブに保存されます。" }),
+    h("button", { class: "btn small primary", type: "button", text: "再接続する", onclick: () => driveConnect().then(ok => { if (ok) render(); }) }));
+}
+function updateSyncUI() {
+  const t = syncText();
+  document.querySelectorAll(".syncchip").forEach(e => { e.textContent = t; e.classList.toggle("warn", t.startsWith("⚠")); });
+  document.querySelectorAll(".reconnect").forEach(e => { e.hidden = !(driveSet() && wasOn() && !driveOn()); });
+  document.querySelectorAll(".lastsync").forEach(e => { e.textContent = gd.last ? `最終同期 ${new Date(gd.last).getHours()}:${pad(new Date(gd.last).getMinutes())}` : ""; });
+}
+function driveCard() {
+  if (!driveSet()) return h("div", { class: "card drive" }, h("b", { text: "Googleドライブ保存（準備中）" }),
+    h("p", { class: "hint", text: "設定が終わると、報告書がGoogleドライブに保存され、パソコンとスマホのどちらからでも同じ報告書を作成・編集できるようになります。今はこの端末の中だけに保存されます。" }));
+  if (!driveOn()) return h("div", { class: "card drive" }, h("b", { text: "Googleドライブ" }),
+    h("p", { class: "hint", text: wasOn()
+      ? `前回は ${gd.email || "Googleアカウント"} のドライブに保存していました。開いたとき（と約1時間ごと）に下のボタンで接続してください。`
+      : "接続すると、報告書がGoogleドライブの「写真報告書アプリ」フォルダに作成日順で保存され、パソコンとスマホのどちらからでも同じ報告書を作成・編集できます。" }),
+    h("button", { class: "btn primary", type: "button", text: wasOn() ? "Googleドライブに接続する" : "Googleでログインして接続", onclick: () => driveConnect().then(ok => { if (ok) render(); }) }));
+  return h("div", { class: "card drive" },
+    h("div", { class: "meta" }, syncChip(), h("span", { class: "lastsync" })),
+    h("p", { class: "hint", text: `${gd.email || "Googleアカウント"} のドライブ「${ROOT_NAME}」フォルダに保存しています。` }),
+    h("div", { class: "row-actions" },
+      h("button", { class: "btn small", type: "button", text: "今すぐ同期", onclick: () => syncNow().then(() => toast("同期しました")) }),
+      gd.rootId ? h("a", { class: "btn small", href: folderUrl(gd.rootId), target: "_blank", rel: "noopener", text: "ドライブで開く" }) : null,
+      h("span", { style: "flex:1" }),
+      armed(h("button", { class: "btn small", type: "button", text: "接続を解除" }), "もう一度で解除", driveDisconnect)));
+}
 
 /* ====================== views ====================== */
 const app = document.getElementById("app");
@@ -316,16 +553,18 @@ function renderList() {
   app.append(topbar("現場写真レポート", h("div", { class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true" })), null));
   const main = h("main", { class: "wrap" });
   if (!storageOK) main.append(h("div", { class: "banner", text: "この端末のブラウザでは保存ができない設定です。作成した報告書は画面を閉じると消えるため、作成後すぐにPDFを保存してください。" }));
-  main.append(h("p", { class: "hint", text: "写真を選ぶだけで、大きさのまちまちな写真も同じ枠にそろえて報告書PDFを作れます。データはこの端末の中だけに保存されます。" }));
-  main.append(h("div", { class: "sec-title", text: "報告書一覧" }));
-  const list = [...reports].sort((a, b) => b.updated - a.updated);
+  main.append(h("p", { class: "hint", text: "写真を選ぶだけで、大きさのまちまちな写真も同じ枠にそろえて報告書PDF・エクセルを作れます。" }));
+  main.append(driveCard());
+  main.append(h("div", { class: "sec-title", text: "報告書一覧（作成日の新しい順）" }));
+  const list = [...reports].sort((a, b) => (b.created || "").localeCompare(a.created || "") || b.updated - a.updated);
   if (!list.length) main.append(h("div", { class: "empty" }, "まだ報告書がありません。", h("br"), "下の「新しい報告書」から作成してください。"));
   for (const r of list) {
     const items = r.template === "free" ? r.free.filter(i => i.photo) : r.pairs.filter(p => p.before || p.after);
     const first = r.template === "free" ? (r.free[0] && r.free[0].photo) : (r.pairs[0] && (r.pairs[0].after || r.pairs[0].before));
     const del = armed(h("button", { class: "btn small danger", text: "削除" }), "もう一度で削除", async () => {
       for (const pid of photoIds(r)) await db.delPhoto(pid);
-      await db.del(r.id); reports = reports.filter(x => x !== r); render(); toast("削除しました");
+      await db.del(r.id); reports = reports.filter(x => x !== r); forgetReport(r); render();
+      toast(r.drive && r.drive.folderId ? "削除しました（ドライブのフォルダはゴミ箱に移動）" : "削除しました");
     });
     const card = h("div", { class: "card" },
       h("div", { class: "rep" }, thumb(first),
@@ -334,12 +573,13 @@ function renderList() {
             h("span", { class: "chip" + (r.template === "pair" ? " pair" : ""), text: r.template === "pair" ? "施工前・施工後" : "自由コメント" }),
             PRESETS[r.preset] && PRESETS[r.preset].apply ? h("span", { class: "chip", text: PRESETS[r.preset].label }) : null),
           h("h3", { text: r.site || "（現場名未入力）" }),
-          h("div", { class: "meta" }, h("span", { text: r.title || "報告書" }), h("span", { text: slashDate(r.date) }),
+          h("div", { class: "meta" }, h("span", { text: `作成 ${slashDate(r.created)}` }), h("span", { text: r.title || "報告書" }),
             h("span", { text: r.template === "pair" ? `${items.length}組` : `写真${items.length}枚` })))),
       h("div", { class: "row-actions" },
         h("button", { class: "btn small primary", text: "編集", onclick: () => go("edit", r.id) }),
         h("button", { class: "btn small", text: "PDFプレビュー", onclick: () => go("preview", r.id) }),
         h("button", { class: "btn small", text: "複製", onclick: () => duplicate(r) }),
+        r.drive && r.drive.folderId && driveOn() ? h("a", { class: "btn small", href: folderUrl(r.drive.folderId), target: "_blank", rel: "noopener", text: "フォルダ" }) : null,
         h("span", { style: "flex:1" }), del));
     main.append(card);
   }
@@ -351,7 +591,7 @@ function renderList() {
 async function duplicate(r) {
   const stop = busy("複製しています…");
   try {
-    const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.sample = false; c.site = (r.site || "") + "（コピー）";
+    const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.sample = false; c.site = (r.site || "") + "（コピー）"; delete c.drive; delete c._synced; c.created = ymd(new Date());
     const copyRef = async ref => { if (!ref) return ref; const b = await db.getPhoto(ref.pid); if (!b) return null; const pid = uid(); await db.putPhoto(pid, b); return { ...ref, pid }; };
     for (const i of c.free) i.photo = await copyRef(i.photo);
     for (const p of c.pairs) { p.before = await copyRef(p.before); p.after = await copyRef(p.after); }
@@ -374,8 +614,9 @@ function seg(options, value, onpick) {
 
 function renderEdit() {
   const r = cur(); if (!r) return go("list");
-  app.append(topbar("報告書の編集", h("button", { class: "btn ghost small", text: "‹ 一覧", onclick: () => { save(r, true); go("list"); } }), null));
+  app.append(topbar("報告書の編集", h("button", { class: "btn ghost small", text: "‹ 一覧", onclick: () => { save(r, true); flushPushes(); go("list"); } }), syncChip()));
   const main = h("main", { class: "wrap" });
+  main.append(reconnectBanner());
   if (r.sample) main.append(h("div", { class: "banner", text: "これは操作を試すためのサンプルです。写真の枠をタップすると位置や大きさを調整できます。" }));
 
   main.append(h("div", { class: "sec-title", text: "基本情報" }));
@@ -650,8 +891,9 @@ function renderPreview() {
   const pagesEl = h("div", { class: "pages" }, h("p", { class: "hint", text: "ページを作成しています…" }));
   main.append(pagesEl); app.append(main);
   const pages = layoutPages(r);
-  const goBtn = h("button", { class: "btn primary", text: "PDFを作成して送る・保存する", onclick: () => makeAndSend(r, goBtn) });
-  app.append(h("div", { class: "bottombar" }, h("div", { class: "wrap" }, goBtn)));
+  const goBtn = h("button", { class: "btn" + (driveSet() ? "" : " primary"), text: driveSet() ? "PDFを送る" : "PDFを作成して送る・保存する", onclick: () => makeAndSend(r, goBtn) });
+  const dvBtn = driveSet() ? h("button", { class: "btn primary", text: "完成：ドライブに保存", onclick: () => saveFinished(r, dvBtn) }) : null;
+  app.append(h("div", { class: "bottombar" }, h("div", { class: "wrap" }, goBtn, dvBtn)));
   ensureAssets(r).then(() => {
     if (view.name !== "preview") return;
     pagesEl.replaceChildren();
@@ -662,7 +904,9 @@ function renderPreview() {
       pagesEl.append(c, h("div", { class: "pageno", text: `${i + 1} / ${pages.length} ページ` }));
     });
     if (!pages[0].length) pagesEl.prepend(h("div", { class: "banner", text: "写真がまだありません。編集画面で写真を追加してください。" }));
-    pagesEl.append(h("p", { class: "hint", text: "下のボタンでPDFを作ると、LINE・メールで送るか、端末に保存するかを選べます。" }));
+    pagesEl.append(h("p", { class: "hint", text: driveSet()
+      ? "「完成：ドライブに保存」を押すと、PDFとエクセルがこの報告書のドライブのフォルダに保存されます（作り直すと上書き）。「PDFを送る」ではLINE・メールで送れます。"
+      : "下のボタンでPDFを作ると、LINE・メールで送るか、端末に保存するかを選べます。" }));
   });
 }
 
@@ -693,7 +937,86 @@ async function makeAndSend(r, btn) {
   let out;
   try { out = await buildPDF(r); } catch (e) { toast("PDFを作成できませんでした"); }
   finally { stop(); btn.disabled = false; }
-  if (out) { getDownloads(); openSend(r, out); }
+  if (out) {
+    getDownloads(); openSend(r, out);
+    if (driveOn() && !r.sample) queue(async () => { await pushReport(r); const d = await ensureFolder(r); d.pdfId = await putFile(d.pdfId, out.name, "application/pdf", out.blob, d.folderId); save(r); }).catch(() => {});
+  }
+}
+/* ---------- finished report → PDF + Excel into the report's Drive folder ---------- */
+async function saveFinished(r, btn) {
+  if (r.sample) { toast("サンプルはドライブに保存しません。新しい報告書で試してください"); return; }
+  if (!driveOn()) { const ok = await driveConnect(); if (!ok) return; }
+  if (!window.jspdf) { toast("PDF作成の部品を読み込めませんでした。通信状態を確認して開き直してください。"); return; }
+  btn.disabled = true; const stop = busy("PDFとエクセルを作成しています…");
+  try {
+    const pdf = await buildPDF(r), xl = await buildXLSX(r);
+    const d = await queue(async () => {
+      await pushReport(r); const d = await ensureFolder(r);
+      d.pdfId = await putFile(d.pdfId, pdf.name, "application/pdf", pdf.blob, d.folderId);
+      d.xlsxId = await putFile(d.xlsxId, pdf.name.replace(/\.pdf$/, ".xlsx"), XLSX_MIME, xl, d.folderId);
+      return d;
+    });
+    save(r, true);
+    stop(); openSaved(r, d, pdf.name);
+  } catch (e) {
+    stop(); toast(e && e.auth ? "Googleとの接続が切れました。もう一度押してください" : "ドライブに保存できませんでした。通信状態を確認してください");
+  } finally { btn.disabled = false; }
+}
+function openSaved(r, d, pdfName) {
+  const close = () => ov.remove();
+  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "ドライブに保存しました" },
+    h("h2", { text: "ドライブに保存しました" }),
+    h("p", { class: "hint", text: `「${ROOT_NAME}」→「${d.folderName}」フォルダに保存しました。` }),
+    h("div", { class: "banner", style: "display:flex;flex-direction:column;gap:4px" },
+      h("span", { text: "📄 " + pdfName }), h("span", { text: "📊 " + pdfName.replace(/\.pdf$/, ".xlsx") }), h("span", { text: "🖼 写真（フォルダ）" })),
+    h("a", { class: "btn primary", href: folderUrl(d.folderId), target: "_blank", rel: "noopener", text: "ドライブでフォルダを開く" }),
+    h("p", { class: "hint", text: "エクセルは確認・保管用です。内容を直すときはこのアプリで編集して、もう一度「完成：ドライブに保存」を押してください（上書きされます）。" }),
+    h("button", { class: "btn small", type: "button", text: "閉じる", onclick: close }));
+  const ov = h("div", { class: "overlay", onclick: e => { if (e.target === ov) close(); } }, sheet);
+  document.body.append(ov);
+}
+/* ---------- Excel (.xlsx): same items as the PDF, photos cropped exactly as in the PDF ---------- */
+const EXCELJS_URL = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
+function cropURL(ref) { const c = document.createElement("canvas"); c.width = 640; c.height = 480; drawPhoto(c.getContext("2d"), ref, 0, 0, 640, 480); return c.toDataURL("image/jpeg", .85); }
+async function buildXLSX(r) {
+  await loadScript(EXCELJS_URL); await ensureAssets(r);
+  const pair = r.template === "pair", F = "游ゴシック";
+  const wb = new ExcelJS.Workbook(); wb.creator = r.company || r.author || "";
+  const ws = wb.addWorksheet("報告書", { views: [{ showGridLines: false }],
+    pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
+  ws.columns = pair ? [{ width: 6 }, { width: 16 }, { width: 34 }, { width: 34 }, { width: 32 }] : [{ width: 6 }, { width: 18 }, { width: 34 }, { width: 12 }, { width: 42 }];
+  const thin = { style: "thin", color: { argb: "FF9AA3AD" } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+  const fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEEF2F6" } };
+  ws.mergeCells("A1:E1"); Object.assign(ws.getCell("A1"), { value: r.title || "報告書", font: { name: F, size: 16, bold: true } }); ws.getRow(1).height = 30;
+  let row = 3;
+  const info = [["現場名", r.site], ["作業日", jpDate(r.date)], ["提出先", r.client], ["作成者", r.author], ["作業内容", r.summary], ["会社名", r.company]];
+  for (const [label, value] of info) {
+    if (!value && label !== "現場名") continue;
+    ws.mergeCells(`A${row}:B${row}`); ws.mergeCells(`C${row}:E${row}`);
+    const L = ws.getCell(`A${row}`), V = ws.getCell(`C${row}`);
+    Object.assign(L, { value: label, font: { name: F, bold: true, color: { argb: "FF5D6670" } }, fill, alignment: { vertical: "middle" } });
+    Object.assign(V, { value: value || "", font: { name: F, size: 11 }, alignment: { vertical: "middle", wrapText: true } });
+    for (const c of "ABCDE") ws.getCell(`${c}${row}`).border = box;
+    const lines = String(value || "").split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 0);
+    ws.getRow(row).height = Math.max(22, lines * 16 + 6); row++;
+  }
+  row++;
+  const head = pair ? ["No.", "箇所", "施工前", "施工後", "コメント"] : ["No.", "箇所", "写真", "撮影日", "コメント"];
+  head.forEach((t, i) => Object.assign(ws.getRow(row).getCell(i + 1), { value: t, font: { name: F, bold: true, color: { argb: "FFFFFFFF" } }, fill: { type: "pattern", pattern: "solid", fgColor: { argb: "FF1D4F8C" } }, alignment: { horizontal: "center", vertical: "middle" }, border: box }));
+  ws.getRow(row).height = 22; ws.pageSetup.printTitlesRow = `${row}:${row}`; row++;
+  const items = pair ? r.pairs.filter(p => p.before || p.after) : r.free.filter(i => i.photo);
+  const put = (ref, col, rw) => { if (!ref || !photoCache.get(ref.pid)) return; const id = wb.addImage({ base64: cropURL(ref), extension: "jpeg" }); ws.addImage(id, { tl: { col: col + .04, row: rw - 1 + .04 }, ext: { width: 232, height: 174 }, editAs: "oneCell" }); };
+  items.forEach((it, k) => {
+    const R = ws.getRow(row); R.height = 140;
+    const vals = pair ? [k + 1, it.place || "", "", "", it.comment || ""] : [k + 1, it.place || "", "", slashDate(it.date), it.comment || ""];
+    vals.forEach((v, i) => Object.assign(R.getCell(i + 1), { value: v, font: { name: F, size: 11, bold: i === 0 }, border: box,
+      alignment: i === 4 || i === 1 ? { vertical: "top", wrapText: true } : { horizontal: "center", vertical: i === 0 || i === 3 ? "middle" : "top" } }));
+    if (pair) { put(it.before, 2, row); put(it.after, 3, row); } else put(it.photo, 2, row);
+    row++;
+  });
+  if (!items.length) { ws.getCell(`A${row}`).value = "写真がありません"; }
+  ws.headerFooter.oddFooter = `&L${(r.company || "").replace(/&/g, "&&")}&R&P / &N`;
+  return new Blob([await wb.xlsx.writeBuffer()], { type: XLSX_MIME });
 }
 async function saveFile(out) {
   const d = await getDownloads();
@@ -818,9 +1141,15 @@ async function seed2() {
   app.append(h("p", { class: "wrap hint", style: "padding-block:24px", text: "読み込んでいます…" }));
   await openDB();
   reports = await db.all();
+  for (const r of reports) if (!r.created) { r.created = ymd(new Date(r.updated || Date.now())); db.put(r); }
   if (!reports.length && ls.get("seeded", "") !== "1") { try { await seed(); ls.set("seeded", "1"); } catch {} }
   if (ls.get("seeded2", "") !== "1" && !reports.some(r => r.preset === "restore" && r.sample)) { try { await seed2(); ls.set("seeded2", "1"); } catch {} }
   render();
+  driveInit();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { const r = cur(); if (r && view.name !== "list") { clearTimeout(saveTimers[r.id]); db.put(r); } flushPushes(); }
+    else { updateSyncUI(); if (view.name === "list") syncNow(); }
+  });
   try { if (window.claude && window.claude.use) { downloads = await window.claude.use("downloads"); } } catch { downloads = null; }
 })();
 </script>
