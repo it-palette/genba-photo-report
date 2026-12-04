@@ -46,7 +46,7 @@ main { padding-block: 16px 120px; display: flex; flex-direction: column; gap: 14
 .btn[disabled] { opacity: .5; cursor: default; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sec-title { font-size: 12px; color: var(--muted); letter-spacing: .08em; font-weight: 700; margin: 6px 2px -4px; }
-label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 700; min-width: 0; }
+label.f, div.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 700; min-width: 0; }
 label.f input, label.f textarea, label.f select, .card textarea, .card input[type=text], .card input[type=date] { width: 100%; border: 1px solid var(--line); background: var(--surface2); border-radius: 7px; padding: 9px 10px; font-size: 16px; font-weight: 400; color: var(--ink); min-width: 0; }
 textarea { resize: vertical; min-height: 64px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -66,6 +66,31 @@ textarea { resize: vertical; min-height: 64px; }
 .chip.sample { border-color: var(--hi); color: var(--hi); }
 .chip.pair { color: var(--accent); border-color: var(--accent); }
 .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip.done { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chip.wip { border-color: var(--hi); color: var(--hi); }
+.card.st-wip { border-left: 5px solid var(--hi); }
+.card.st-done { border-left: 5px solid var(--accent); }
+.status-bar { display: flex; align-items: center; gap: 10px; border-radius: var(--r); padding: 10px 12px; font-weight: 700; }
+.status-bar.wip { background: var(--surface); border: 2px solid var(--hi); }
+.status-bar.done { background: var(--accent); color: var(--accent-ink); }
+.status-bar .st { flex: 1; font-size: 15px; }
+.status-bar .btn { flex: none; color: var(--ink); }
+.status-bar.wip .btn { background: var(--hi); border-color: var(--hi); color: #16263b; }
+.histrow { display: flex; gap: 6px; align-items: stretch; }
+.histrow input { flex: 1; }
+.histrow select { flex: none; width: 5.2em; border: 1px solid var(--accent); color: var(--accent); background: var(--surface); border-radius: 7px; font-size: 13px; font-weight: 700; padding: 0 6px; }
+.browse { display: flex; flex-direction: column; gap: 8px; }
+.browse input[type=search] { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 9px 10px; font-size: 16px; color: var(--ink); }
+.group { display: flex; flex-direction: column; gap: 10px; }
+.group > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 8px; padding: 8px 2px 2px; border-bottom: 2px solid var(--accent); font-weight: 700; }
+.group > summary::-webkit-details-marker { display: none; }
+.group > summary::before { content: "▾"; color: var(--accent); width: 1em; }
+.group:not([open]) > summary::before { content: "▸"; }
+.group > summary .gname { flex: 1; min-width: 0; word-break: break-all; }
+.group > summary .gcount { font-size: 12px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.pick { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 3px; padding: 10px 12px; }
+.pick b { font-size: 15px; word-break: break-all; }
+.folderhint { font-size: 12px; color: var(--muted); word-break: break-all; }
 /* photo items */
 .frame { position: relative; width: 100%; max-width: 100%; aspect-ratio: 4/3; border-radius: 6px; overflow: hidden; background: var(--surface2); border: 1px solid var(--line); cursor: pointer; padding: 0; display: block; }
 .frame canvas { width: 100%; height: 100%; display: block; }
@@ -263,6 +288,26 @@ function newReport() {
   return { id: uid(), title: "作業報告書", site: "", date: ymd(new Date()), author: ls.get("author", ""), client: "", company: ls.get("company", ""),
     summary: "", template: "free", perFree: 3, perPair: 2, free: [], pairs: [], created: ymd(new Date()), updated: Date.now() };
 }
+/* 提出先・物件名・状態（完成／作成中） */
+const clientName = r => (r.client || "").replace(/[\s　]*(御中|様|殿)[\s　]*$/, "").trim();
+const siteName = r => (r.site || "").trim();
+const isDone = r => r.status ? r.status === "done" : !!(r.drive && r.drive.xlsxId); // 古いデータ：ドライブに完成保存済みなら完成
+const doneDate = r => r.doneAt || ymd(new Date(r.updated || Date.now()));
+const statusLabel = r => isDone(r) ? "作成完了" : "作成中";
+function setStatus(r, done) { if (done) { r.status = "done"; if (!r.doneAt) r.doneAt = ymd(new Date()); } else { r.status = "wip"; delete r.doneAt; } }
+/* 過去の報告書をもとに新規作成：提出先・物件名・ひな型・箇所名・コメントを引き継ぎ、写真と日付は空にする */
+function cloneForNew(r) {
+  const c = JSON.parse(JSON.stringify(r)), today = ymd(new Date());
+  for (const k of ["drive", "_synced", "status", "doneAt", "sample"]) delete c[k];
+  Object.assign(c, { id: uid(), date: today, created: today, from: r.id, updated: Date.now() });
+  c.free = (c.free || []).map(i => ({ ...i, id: uid(), photo: null, date: "" }));
+  c.pairs = (c.pairs || []).map(p => ({ ...p, id: uid(), before: null, after: null }));
+  return c;
+}
+async function startFrom(r) {
+  const c = cloneForNew(r); reports.push(c); await save(c, true); go("edit", c.id);
+  toast("前回の内容を引き継ぎました。写真を追加してください");
+}
 /* Starting templates: area names and example comments are editable starting points */
 const PRESETS = {
   blank: { label: "白紙から作る", desc: "項目を自分で入れます" },
@@ -296,8 +341,23 @@ const PRESETS = {
 };
 function openNew() {
   const close = () => ov.remove();
-  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "ひな型を選ぶ" },
-    h("h2", { text: "ひな型を選ぶ" }),
+  const past = reports.filter(r => !r.sample);
+  const showPicker = () => {
+    sheet.replaceChildren(
+      h("h2", { text: "どの報告書をもとにしますか" }),
+      h("p", { class: "hint", text: "提出先・物件名・箇所名・コメントを引き継ぎます。写真と日付は空になります。" }),
+      browser(r => h("button", { class: "btn pick", type: "button", onclick: () => { close(); startFrom(r); } },
+        h("div", { class: "meta" }, statusChip(r), h("span", { text: `作成 ${slashDate(r.created)}` }), h("span", { text: r.title || "報告書" })),
+        h("b", { text: siteName(r) || "（物件名未入力）" }),
+        h("span", { class: "hint", text: clientName(r) ? `提出先：${clientName(r)}` : "提出先：未入力" })), past),
+      h("button", { class: "btn small", type: "button", text: "‹ 戻る", onclick: () => { close(); openNew(); } }));
+    sheet.scrollTop = 0;
+  };
+  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "新しい報告書" },
+    past.length ? h("h2", { text: "前回の報告書をもとに作る（おすすめ）" }) : null,
+    past.length ? h("button", { class: "btn primary", type: "button", style: "flex-direction:column;gap:2px;padding:12px 14px", onclick: showPicker },
+      h("span", { text: "過去の報告書から選んで複製" }), h("span", { style: "font-weight:400;font-size:12px", text: "提出先別・物件名別に探せます" })) : null,
+    h("h2", { text: past.length ? "またはひな型から作る" : "ひな型を選ぶ" }),
     h("p", { class: "hint", text: "箇所名とコメントの例が入った状態で始まります。あとから自由に書き換え・削除できます。" }),
     ...Object.entries(PRESETS).map(([k, p]) => h("button", { class: "btn", type: "button", style: "justify-content:flex-start;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px", onclick: () => {
       const r = newReport(); if (p.apply) p.apply(r); r.preset = k; reports.push(r); save(r, true); close(); go("edit", r.id);
@@ -317,7 +377,7 @@ function photoIds(r) { return [...r.free.map(i => i.photo && i.photo.pid), ...r.
 function go(name, id) { view = { name, id: id ?? view.id }; render(); window.scrollTo(0, 0); if (name === "list") syncNow(); }
 
 /* ====================== Google Drive sync ======================
-   Each signed-in person's own Drive:  写真報告書アプリ / 2026-12-01_現場名 / { 写真/, 作成中データ.json, 報告書.pdf, 報告書.xlsx }
+   Each signed-in person's own Drive:  写真報告書アプリ / 2026-12-01_【作成中】_提出先_物件名 /（作成中は作成日、作成完了は完了日） { 写真/, 作成中データ.json, 報告書.pdf, 報告書.xlsx }
    This device keeps a full copy (IndexedDB) so the app works offline; Drive is the shared copy between PC and phone.
    Conflicts: the newer edit wins (r.updated). Uses the drive.file scope, so the app only sees files it created. */
 const GOOGLE_CLIENT_ID = "931616458196-kgb65b3o84kfup19l382beslr1tgtd2v.apps.googleusercontent.com"; // ← GoogleのクライアントID（〜.apps.googleusercontent.com）をここに貼り付けます
@@ -409,7 +469,7 @@ function schedulePush(r, delay) {
 }
 function flushPushes() { for (const id of Object.keys(pushTimers)) { clearTimeout(pushTimers[id]); delete pushTimers[id]; const r = reports.find(x => x.id === id); if (r) queue(() => pushReport(r)).catch(() => {}); } }
 const isDirty = r => !r.sample && (r._synced !== r.updated || !(r.drive && r.drive.jsonId));
-const folderName = r => `${r.created || r.date || ymd(new Date())}_${(r.site || "現場名未入力").trim()}`.replace(/[\\/]+/g, "・");
+const folderName = r => `${isDone(r) ? doneDate(r) : (r.created || r.date || ymd(new Date()))}_【${statusLabel(r)}】_${clientName(r) || "提出先未入力"}_${siteName(r) || "物件名未入力"}`.replace(/[\\/]+/g, "・");
 
 async function ensureRoot() {
   if (gd.rootId && await gAlive(gd.rootId)) return gd.rootId;
@@ -478,6 +538,11 @@ async function syncAll() {
       await db.del(r.id); reports = reports.filter(x => x !== r); changed = true;
     } else if (!r.drive || !r.drive.jsonId || isDirty(r)) await pushReport(r);
   }
+  for (const r of reports) { // フォルダ名を「日付_【作成中／作成完了】_提出先_物件名」にそろえる（古い形式の名前も直す）
+    const d = r.drive, name = folderName(r);
+    if (r.sample || !d || !d.folderId || d.folderName === name) continue;
+    try { await gUpdate(d.folderId, { name }); d.folderName = name; await db.put(r); } catch (e) { if (e.auth) throw e; }
+  }
   for (const [rid, t] of Object.entries(tomb)) if (Date.now() - t.t > 30 * 864e5) delete tomb[rid];
   ls.set("tombs", JSON.stringify(tomb));
   if (changed && view.name === "list") render();
@@ -526,7 +591,7 @@ function driveCard() {
   if (!driveOn()) return h("div", { class: "card drive" }, h("b", { text: "Googleドライブ" }),
     h("p", { class: "hint", text: wasOn()
       ? `前回は ${gd.email || "Googleアカウント"} のドライブに保存していました。開いたとき（と約1時間ごと）に下のボタンで接続してください。`
-      : "接続すると、報告書がGoogleドライブの「写真報告書アプリ」フォルダに作成日順で保存され、パソコンとスマホのどちらからでも同じ報告書を作成・編集できます。" }),
+      : "接続すると、報告書がGoogleドライブの「写真報告書アプリ」フォルダに「日付_【作成中／作成完了】_提出先_物件名」のフォルダで保存され、パソコンとスマホのどちらからでも同じ報告書を作成・編集できます。" }),
     h("button", { class: "btn primary", type: "button", text: wasOn() ? "Googleドライブに接続する" : "Googleでログインして接続", onclick: () => driveConnect().then(ok => { if (ok) render(); }) }));
   return h("div", { class: "card drive" },
     h("div", { class: "meta" }, syncChip(), h("span", { class: "lastsync" })),
@@ -549,61 +614,93 @@ function topbar(title, left, right) {
   return h("header", { class: "topbar" }, h("div", { class: "wrap" }, left, h("h1", { text: title }), right));
 }
 
+/* ---------- 一覧の見せ方：提出先別・物件名別、作成中・完成の絞り込み ---------- */
+const LV = { group: ls.get("lvGroup", "all"), status: ls.get("lvStatus", "all"), q: "" };
+function statusChip(r) { return isDone(r) ? h("span", { class: "chip done", text: `作成完了 ${slashDate(doneDate(r))}` }) : h("span", { class: "chip wip", text: "作成中" }); }
+function browser(row, source) {
+  const host = h("div", { class: "browse" }), results = h("div", { style: "display:flex;flex-direction:column;gap:10px" });
+  const segs = h("div", { style: "display:flex;flex-direction:column;gap:6px" });
+  const search = h("input", { type: "search", placeholder: "提出先・物件名で探す", "aria-label": "提出先・物件名で探す", value: LV.q });
+  search.addEventListener("input", () => { LV.q = search.value; fill(); });
+  const drawSegs = () => segs.replaceChildren(
+    seg([["all", "新しい順"], ["client", "提出先別"], ["site", "物件名別"]], LV.group, v => { LV.group = v; ls.set("lvGroup", v); drawSegs(); fill(); }),
+    seg([["all", "すべて"], ["wip", "作成中"], ["done", "作成完了"]], LV.status, v => { LV.status = v; ls.set("lvStatus", v); drawSegs(); fill(); }));
+  const fill = () => {
+    const q = LV.q.trim().toLowerCase();
+    const all = [...source].sort((a, b) => (b.created || "").localeCompare(a.created || "") || b.updated - a.updated);
+    const list = all.filter(r => (LV.status === "all" || (LV.status === "done") === isDone(r)) &&
+      (!q || [r.client, r.site, r.title].some(v => (v || "").toLowerCase().includes(q))));
+    results.replaceChildren();
+    const wipN = all.filter(r => !isDone(r)).length;
+    results.append(h("p", { class: "hint", text: `作成中 ${wipN}件・作成完了 ${all.length - wipN}件${list.length !== all.length ? `（表示 ${list.length}件）` : ""}` }));
+    if (!list.length) { results.append(h("div", { class: "empty", text: all.length ? "条件に合う報告書がありません。" : "まだ報告書がありません。" })); return; }
+    if (LV.group === "all") { for (const r of list) results.append(row(r)); return; }
+    const key = LV.group === "client" ? clientName : siteName, none = LV.group === "client" ? "（提出先未入力）" : "（物件名未入力）";
+    const groups = new Map();
+    for (const r of list) { const k = key(r) || none; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    for (const [k, items] of groups) {
+      const w = items.filter(r => !isDone(r)).length;
+      results.append(h("details", { class: "group", open: true },
+        h("summary", {}, h("span", { class: "gname", text: k }), h("span", { class: "gcount", text: `${items.length}件${w && LV.status === "all" ? `（作成中${w}）` : ""}` })),
+        ...items.map(row)));
+    }
+  };
+  drawSegs(); fill();
+  host.append(...[segs, source.length > 4 ? search : null, results].filter(Boolean));
+  return host;
+}
+
 function renderList() {
   app.append(topbar("現場写真レポート", h("div", { class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true" })), null));
   const main = h("main", { class: "wrap" });
   if (!storageOK) main.append(h("div", { class: "banner", text: "この端末のブラウザでは保存ができない設定です。作成した報告書は画面を閉じると消えるため、作成後すぐにPDFを保存してください。" }));
   main.append(h("p", { class: "hint", text: "写真を選ぶだけで、大きさのまちまちな写真も同じ枠にそろえて報告書PDF・エクセルを作れます。" }));
   main.append(driveCard());
-  main.append(h("div", { class: "sec-title", text: "報告書一覧（作成日の新しい順）" }));
-  const list = [...reports].sort((a, b) => (b.created || "").localeCompare(a.created || "") || b.updated - a.updated);
-  if (!list.length) main.append(h("div", { class: "empty" }, "まだ報告書がありません。", h("br"), "下の「新しい報告書」から作成してください。"));
-  for (const r of list) {
-    const items = r.template === "free" ? r.free.filter(i => i.photo) : r.pairs.filter(p => p.before || p.after);
-    const first = r.template === "free" ? (r.free[0] && r.free[0].photo) : (r.pairs[0] && (r.pairs[0].after || r.pairs[0].before));
-    const del = armed(h("button", { class: "btn small danger", text: "削除" }), "もう一度で削除", async () => {
-      for (const pid of photoIds(r)) await db.delPhoto(pid);
-      await db.del(r.id); reports = reports.filter(x => x !== r); forgetReport(r); render();
-      toast(r.drive && r.drive.folderId ? "削除しました（ドライブのフォルダはゴミ箱に移動）" : "削除しました");
-    });
-    const card = h("div", { class: "card" },
-      h("div", { class: "rep" }, thumb(first),
-        h("div", { style: "min-width:0;display:flex;flex-direction:column;gap:4px" },
-          h("div", { class: "meta" }, r.sample ? h("span", { class: "chip sample", text: "サンプル" }) : null,
-            h("span", { class: "chip" + (r.template === "pair" ? " pair" : ""), text: r.template === "pair" ? "施工前・施工後" : "自由コメント" }),
-            PRESETS[r.preset] && PRESETS[r.preset].apply ? h("span", { class: "chip", text: PRESETS[r.preset].label }) : null),
-          h("h3", { text: r.site || "（現場名未入力）" }),
-          h("div", { class: "meta" }, h("span", { text: `作成 ${slashDate(r.created)}` }), h("span", { text: r.title || "報告書" }),
-            h("span", { text: r.template === "pair" ? `${items.length}組` : `写真${items.length}枚` })))),
-      h("div", { class: "row-actions" },
-        h("button", { class: "btn small primary", text: "編集", onclick: () => go("edit", r.id) }),
-        h("button", { class: "btn small", text: "PDFプレビュー", onclick: () => go("preview", r.id) }),
-        h("button", { class: "btn small", text: "複製", onclick: () => duplicate(r) }),
-        r.drive && r.drive.folderId && driveOn() ? h("a", { class: "btn small", href: folderUrl(r.drive.folderId), target: "_blank", rel: "noopener", text: "フォルダ" }) : null,
-        h("span", { style: "flex:1" }), del));
-    main.append(card);
-  }
+  main.append(h("div", { class: "sec-title", text: "報告書一覧" }));
+  if (!reports.length) main.append(h("div", { class: "empty" }, "まだ報告書がありません。", h("br"), "下の「新しい報告書」から作成してください。"));
+  else main.append(browser(reportCard, reports));
   app.append(main);
   app.append(h("div", { class: "bottombar" }, h("div", { class: "wrap" },
     h("button", { class: "btn primary", text: "＋ 新しい報告書", onclick: openNew }))));
 }
-
-async function duplicate(r) {
-  const stop = busy("複製しています…");
-  try {
-    const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.sample = false; c.site = (r.site || "") + "（コピー）"; delete c.drive; delete c._synced; c.created = ymd(new Date());
-    const copyRef = async ref => { if (!ref) return ref; const b = await db.getPhoto(ref.pid); if (!b) return null; const pid = uid(); await db.putPhoto(pid, b); return { ...ref, pid }; };
-    for (const i of c.free) i.photo = await copyRef(i.photo);
-    for (const p of c.pairs) { p.before = await copyRef(p.before); p.after = await copyRef(p.after); }
-    reports.push(c); await save(c, true);
-  } finally { stop(); }
-  render(); toast("複製しました");
+function reportCard(r) {
+  const items = r.template === "free" ? r.free.filter(i => i.photo) : r.pairs.filter(p => p.before || p.after);
+  const first = r.template === "free" ? (r.free.find(i => i.photo) || {}).photo : ((r.pairs.find(p => p.after || p.before) || {}).after || (r.pairs.find(p => p.after || p.before) || {}).before);
+  const del = armed(h("button", { class: "btn small danger", text: "削除" }), "もう一度で削除", async () => {
+    for (const pid of photoIds(r)) await db.delPhoto(pid);
+    await db.del(r.id); reports = reports.filter(x => x !== r); forgetReport(r); render();
+    toast(r.drive && r.drive.folderId ? "削除しました（ドライブのフォルダはゴミ箱に移動）" : "削除しました");
+  });
+  return h("div", { class: "card " + (r.sample ? "" : isDone(r) ? "st-done" : "st-wip") },
+    h("div", { class: "rep" }, thumb(first),
+      h("div", { style: "min-width:0;display:flex;flex-direction:column;gap:4px" },
+        h("div", { class: "meta" }, r.sample ? h("span", { class: "chip sample", text: "サンプル" }) : statusChip(r),
+          h("span", { class: "chip" + (r.template === "pair" ? " pair" : ""), text: r.template === "pair" ? "施工前・施工後" : "自由コメント" }),
+          PRESETS[r.preset] && PRESETS[r.preset].apply ? h("span", { class: "chip", text: PRESETS[r.preset].label }) : null),
+        h("h3", { text: siteName(r) || "（物件名未入力）" }),
+        h("div", { class: "meta" }, h("span", { text: clientName(r) ? `提出先：${clientName(r)}` : "提出先：未入力" })),
+        h("div", { class: "meta" }, h("span", { text: `作成 ${slashDate(r.created)}` }), h("span", { text: r.title || "報告書" }),
+          h("span", { text: r.template === "pair" ? `${items.length}組` : `写真${items.length}枚` })))),
+    h("div", { class: "row-actions" },
+      h("button", { class: "btn small primary", text: "編集", onclick: () => go("edit", r.id) }),
+      h("button", { class: "btn small", text: "PDFプレビュー", onclick: () => go("preview", r.id) }),
+      h("button", { class: "btn small", text: "これをもとに新規", onclick: () => startFrom(r) }),
+      r.drive && r.drive.folderId && driveOn() ? h("a", { class: "btn small", href: folderUrl(r.drive.folderId), target: "_blank", rel: "noopener", text: "フォルダ" }) : null,
+      h("span", { style: "flex:1" }), del));
 }
 
 function field(label, key, r, opts = {}) {
   const inp = opts.multiline ? h("textarea", { id: "f-" + key, rows: 2, placeholder: opts.ph || "" }) : h("input", { id: "f-" + key, type: opts.type || "text", placeholder: opts.ph || "" });
   inp.value = r[key] || "";
-  inp.addEventListener("input", () => { r[key] = inp.value; if (opts.remember) ls.set(key, inp.value); save(r); });
+  inp.addEventListener("input", () => { r[key] = inp.value; if (opts.remember) ls.set(key, inp.value); save(r); if (opts.oninput) opts.oninput(); });
+  if (opts.suggest) { // 自由入力に加えて、過去に入力した名前から選べる
+    const vals = [...new Set([...reports].filter(x => !x.sample && x !== r).sort((a, b) => b.updated - a.updated).map(x => (x[key] || "").trim()).filter(Boolean))];
+    if (vals.length) {
+      const sel = h("select", { "aria-label": label + "を過去の入力から選ぶ" }, h("option", { value: "", text: "履歴" }), ...vals.map(v => h("option", { value: v, text: v })));
+      sel.addEventListener("change", () => { if (!sel.value) return; inp.value = sel.value; sel.value = ""; inp.dispatchEvent(new Event("input")); });
+      return h("div", { class: "f" }, h("label", { class: "f", for: "f-" + key, text: label }), h("div", { class: "histrow" }, inp, sel));
+    }
+  }
   return h("label", { class: "f" }, label, inp);
 }
 function seg(options, value, onpick) {
@@ -619,11 +716,20 @@ function renderEdit() {
   main.append(reconnectBanner());
   if (r.sample) main.append(h("div", { class: "banner", text: "これは操作を試すためのサンプルです。写真の枠をタップすると位置や大きさを調整できます。" }));
 
+  if (!r.sample) main.append(h("div", { class: "status-bar " + (isDone(r) ? "done" : "wip") },
+    h("span", { class: "st", text: isDone(r) ? `✓ 作成完了（${slashDate(doneDate(r))}）` : "✎ 作成中" }),
+    armed(h("button", { class: "btn small", type: "button", text: isDone(r) ? "作成中に戻す" : "作成完了にする" }), "もう一度押して確定",
+      () => { setStatus(r, !isDone(r)); save(r, true); render(); toast(isDone(r) ? "作成完了にしました" : "作成中に戻しました"); })));
   main.append(h("div", { class: "sec-title", text: "基本情報" }));
+  const fh = h("div", { class: "folderhint" });
+  const showFolder = () => { fh.textContent = r.sample ? "" : `ドライブのフォルダ名：${folderName(r)}`; };
+  showFolder();
   main.append(h("div", { class: "card" },
-    field("現場名", "site", r, { ph: "例：○○ビル 3階 共用廊下" }),
+    field("提出先（客先名）", "client", r, { ph: "例：△△管理 御中", suggest: true, oninput: showFolder }),
+    field("物件名（現場名）", "site", r, { ph: "例：○○ビル 3階 共用廊下", suggest: true, oninput: showFolder }),
+    fh,
     h("div", { class: "grid2" }, field("作業日", "date", r, { type: "date" }), field("報告書タイトル", "title", r)),
-    h("div", { class: "grid2" }, field("提出先（客先名）", "client", r, { ph: "例：△△管理 御中" }), field("作成者", "author", r, { remember: true })),
+    field("作成者", "author", r, { remember: true }),
     field("会社名（PDFの下に表示）", "company", r, { remember: true }),
     field("作業内容・全体コメント", "summary", r, { multiline: true, ph: "例：共用廊下の壁面塗装を実施しました。" })));
 
@@ -950,6 +1056,7 @@ async function saveFinished(r, btn) {
   btn.disabled = true; const stop = busy("PDFとエクセルを作成しています…");
   try {
     const pdf = await buildPDF(r), xl = await buildXLSX(r);
+    if (!isDone(r)) { setStatus(r, true); save(r, true); }
     const d = await queue(async () => {
       await pushReport(r); const d = await ensureFolder(r);
       d.pdfId = await putFile(d.pdfId, pdf.name, "application/pdf", pdf.blob, d.folderId);
